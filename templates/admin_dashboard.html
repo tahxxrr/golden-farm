@@ -1,0 +1,421 @@
+{% extends "base.html" %}
+{% block title %}لوحة الإدارة - {{ site.site_name }}{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+  <h1 style="margin: 0;">لوحة تحكم الإدارة</h1>
+  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+    <a href="{{ url_for('admin_export_csv') }}" class="btn btn-ghost btn-sm">تصدير Excel (CSV)</a>
+    <form method="POST" action="{{ url_for('admin_logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn btn-secondary btn-sm">تسجيل الخروج</button>
+    </form>
+  </div>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div style="color: var(--muted); font-size: 0.85rem;">زوار الموقع (اليوم / الإجمالي)</div>
+    <div class="stat-value" style="color: #0284c7;">{{ stats.visits.today_views }} / {{ stats.visits.total_views }}</div>
+    <div style="font-size: 0.78rem; color: var(--muted);">زوار فريدون: {{ stats.visits.unique_visitors }}</div>
+  </div>
+  <div class="stat-card">
+    <div style="color: var(--muted); font-size: 0.85rem;">الحجوزات (المعلقة: {{ stats.pending_bookings }})</div>
+    <div class="stat-value">{{ stats.total_bookings }}</div>
+  </div>
+  <div class="stat-card">
+    <div style="color: var(--muted); font-size: 0.85rem;">الإيرادات النشطة</div>
+    <div class="stat-value">{{ stats.total_revenue }}$</div>
+  </div>
+  <div class="stat-card">
+    <div style="color: var(--muted); font-size: 0.85rem;">صافي الربح (بعد المصاريف)</div>
+    <div class="stat-value" style="color: #d97706;">{{ stats.net_profit }}$</div>
+    <div style="font-size: 0.78rem; color: var(--muted);">المصاريف: {{ stats.total_expenses }}$</div>
+  </div>
+</div>
+
+{% if stats.monthly_chart %}
+<div class="card">
+  <h2>الإيرادات الشهرية</h2>
+  <div class="chart-bars">
+    {% set max_rev = (stats.monthly_chart | map(attribute='revenue') | max) or 1 %}
+    {% for item in stats.monthly_chart %}
+      <div class="chart-col">
+        <span class="chart-val">{{ item.revenue }}$</span>
+        <div class="chart-bar" style="height: {{ ((item.revenue / max_rev) * 120) | int + 12 }}px;"></div>
+        <span class="chart-lbl">{{ item.month }}</span>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-title" style="flex-wrap: wrap;">
+    <h2 style="margin: 0;">الحجوزات</h2>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <input type="search" id="adminSearch" placeholder="ابحث بالاسم أو الهاتف أو الرمز..." style="width: 220px;" />
+      <select id="eventFilter" style="width: 130px;">
+        <option value="all">كل المناسبات</option>
+        <option value="party">حفلة</option>
+        <option value="friends">أصدقاء</option>
+        <option value="family">عائلة</option>
+      </select>
+      <select id="statusFilter" style="width: 130px;">
+        <option value="all">كل الحالات</option>
+        <option value="pending">قيد المراجعة</option>
+        <option value="confirmed">مؤكد</option>
+        <option value="cancelled">ملغي</option>
+      </select>
+    </div>
+  </div>
+
+  {% if bookings %}
+    <div class="table-wrap">
+      <table id="bookingsTable">
+        <thead>
+          <tr>
+            <th>الرمز</th>
+            <th>العميل</th>
+            <th>الفترة والمناسبة</th>
+            <th>التواريخ</th>
+            <th>الإجمالي والعربون</th>
+            <th>الحالة</th>
+            <th>إجراءات</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in bookings %}
+            <tr data-event="{{ b.event_type }}" data-status="{{ b.status }}" data-search="{{ b.booking_code }} {{ b.customer_name }} {{ b.phone }}">
+              <td><span class="badge">{{ b.booking_code }}</span></td>
+              <td>
+                <strong>{{ b.customer_name }}</strong>
+                <div style="font-size: 0.82rem; color: var(--muted);">{{ b.phone }}</div>
+                {% if b.notes %}
+                  <div style="font-size: 0.78rem; color: var(--muted);">ملاحظة: {{ b.notes }}</div>
+                {% endif %}
+              </td>
+              <td>
+                <div>{{ shift_labels.get(b.shift, b.shift) }}</div>
+                <div style="font-size: 0.82rem; color: var(--muted);">{{ event_labels.get(b.event_type, b.event_type) }} ({{ b.guests }} ضيف)</div>
+              </td>
+              <td>
+                {% for d in b.dates %}
+                  <span class="date-chip">{{ d.booking_date }}</span>
+                {% endfor %}
+              </td>
+              <td>
+                <strong>{{ b.total_price }}$</strong>
+                <div style="font-size: 0.78rem; color: #b45309;">عربون: {{ b.deposit_amount }}$</div>
+                {% if b.receipt_file %}
+                  <a href="{{ url_for('admin_view_receipt', filename=b.receipt_file) }}" target="_blank" style="font-size: 0.78rem;">عرض الوصل</a>
+                {% endif %}
+              </td>
+              <td><span class="status-badge status-{{ b.status }}">{{ status_labels.get(b.status, b.status) }}</span></td>
+              <td>
+                <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                  <a href="{{ whatsapp_confirm_url(b) }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">واتساب</a>
+                  {% if b.status != 'confirmed' %}
+                    <form method="POST" action="{{ url_for('admin_update_status', booking_id=b.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <input type="hidden" name="status" value="confirmed" />
+                      <button type="submit" class="btn btn-primary btn-sm">تأكيد</button>
+                    </form>
+                  {% endif %}
+                  {% if b.status != 'cancelled' %}
+                    <form method="POST" action="{{ url_for('admin_update_status', booking_id=b.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                      <input type="hidden" name="status" value="cancelled" />
+                      <button type="submit" class="btn btn-secondary btn-sm">إلغاء</button>
+                    </form>
+                  {% endif %}
+                  <form method="POST" action="{{ url_for('admin_delete_booking', booking_id=b.id) }}" onsubmit="return confirm('حذف نهائي؟');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit" class="btn btn-danger">حذف</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color: var(--muted);">لا توجد حجوزات مسجلة حتى الآن.</p>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>شعار المزرعة (Logo)</h2>
+    <form method="POST" action="{{ url_for('admin_upload_logo') }}" enctype="multipart/form-data" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: end;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div style="flex: 1;">
+        <label>رفع صورة الشعار (PNG, JPG, WEBP)</label>
+        <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp" required />
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">حفظ الشعار</button>
+    </form>
+    {% if site_settings.logo_filename %}
+      <div style="margin-top: 12px; display: flex; align-items: center; gap: 12px;">
+        <img src="{{ url_for('logo_image', filename=site_settings.logo_filename) }}" alt="Logo" style="height: 48px; border-radius: 8px;" />
+        <form method="POST" action="{{ url_for('admin_delete_logo') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn btn-danger">إزالة الشعار</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>أسعار المواسم والأعياد</h2>
+    <form method="POST" action="{{ url_for('admin_add_seasonal') }}" style="margin-bottom: 12px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div style="display: grid; grid-template-columns: 1.2fr 1fr 1fr 0.8fr; gap: 6px;">
+        <input type="text" name="season_name" placeholder="مثال: عطلة العيد" required />
+        <input type="date" name="start_date" required />
+        <input type="date" name="end_date" required />
+        <input type="number" name="season_price" placeholder="$" min="0" required />
+      </div>
+      <button type="submit" class="btn btn-gold btn-block" style="margin-top: 8px;">إضافة سعر موسم</button>
+    </form>
+    {% if seasonal_rates %}
+      <table>
+        <thead><tr><th>الموسم</th><th>من</th><th>إلى</th><th>السعر</th><th>حذف</th></tr></thead>
+        <tbody>
+          {% for sr in seasonal_rates %}
+            <tr>
+              <td>{{ sr.name }}</td><td>{{ sr.start_date }}</td><td>{{ sr.end_date }}</td><td>{{ sr.price }}$</td>
+              <td>
+                <form method="POST" action="{{ url_for('admin_delete_seasonal', rate_id=sr.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="btn btn-danger">حذف</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>معرض صور المزرعة</h2>
+  <form method="POST" action="{{ url_for('admin_upload_photo') }}" enctype="multipart/form-data" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 16px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div style="flex: 1; min-width: 200px;">
+      <label>اختر صورة أو عدة صور</label>
+      <input type="file" name="photos" multiple accept=".png,.jpg,.jpeg,.webp" required />
+    </div>
+    <div style="flex: 1; min-width: 180px;">
+      <label>وصف مختصر (اختياري)</label>
+      <input type="text" name="caption" placeholder="مثال: المسبح الخارجي" />
+    </div>
+    <button type="submit" class="btn btn-primary">رفع الصور</button>
+  </form>
+
+  {% if photos %}
+    <div class="gallery-grid">
+      {% for p in photos %}
+        <div class="gallery-item">
+          <img src="{{ url_for('gallery_image', filename=p.filename) }}" alt="{{ p.caption }}" />
+          {% if p.caption %}<figcaption>{{ p.caption }}</figcaption>{% endif %}
+          <form method="POST" action="{{ url_for('admin_delete_photo', photo_id=p.id) }}" style="margin-top: 6px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <button type="submit" class="btn btn-danger btn-block">حذف الصورة</button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p style="color: var(--muted);">لم ترفع صوراً بعد.</p>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>تعديل جميع معلومات المزرعة والتواصل</h2>
+    <form method="POST" action="{{ url_for('admin_save_site_settings') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="form-group"><label>اسم المزرعة (عربي)</label><input type="text" name="site_name" value="{{ site_settings.site_name }}" required /></div>
+      <div class="form-group"><label>اسم المزرعة (English)</label><input type="text" name="site_name_en" value="{{ site_settings.site_name_en }}" required /></div>
+      <div class="form-group"><label>الشارة الترحيبية (عربي)</label><input type="text" name="hero_badge" value="{{ site_settings.hero_badge }}" /></div>
+      <div class="form-group"><label>الشارة الترحيبية (English)</label><input type="text" name="hero_badge_en" value="{{ site_settings.hero_badge_en }}" /></div>
+      <div class="form-group"><label>وصف المزرعة (عربي)</label><textarea name="place_description" rows="2">{{ site_settings.place_description }}</textarea></div>
+      <div class="form-group"><label>وصف المزرعة (English)</label><textarea name="place_description_en" rows="2">{{ site_settings.place_description_en }}</textarea></div>
+      <div class="form-group"><label>المرافق بالعربية (افصل بفاصلة «،»)</label><input type="text" name="amenities" value="{{ site_settings.amenities }}" /></div>
+      <div class="form-group"><label>المرافق بالإنجليزية (افصل بفاصلة «,»)</label><input type="text" name="amenities_en" value="{{ site_settings.amenities_en }}" /></div>
+      <div class="form-group"><label>نص الشروط وسياسة الإلغاء (عربي)</label><textarea name="terms_text" rows="2">{{ site_settings.terms_text }}</textarea></div>
+      <div class="form-group"><label>نص الشروط وسياسة الإلغاء (English)</label><textarea name="terms_text_en" rows="2">{{ site_settings.terms_text_en }}</textarea></div>
+      <div class="form-group"><label>مواصفة الغرف (عربي / English)</label>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+          <input type="text" name="specs_rooms" value="{{ site_settings.specs_rooms }}" placeholder="عربي" />
+          <input type="text" name="specs_rooms_en" value="{{ site_settings.specs_rooms_en }}" placeholder="English" />
+        </div>
+      </div>
+      <div class="form-group"><label>مواصفة المسبح (عربي / English)</label>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+          <input type="text" name="specs_pool" value="{{ site_settings.specs_pool }}" placeholder="عربي" />
+          <input type="text" name="specs_pool_en" value="{{ site_settings.specs_pool_en }}" placeholder="English" />
+        </div>
+      </div>
+      <div class="form-group"><label>مواصفة السعة (عربي / English)</label>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+          <input type="text" name="specs_capacity" value="{{ site_settings.specs_capacity }}" placeholder="عربي" />
+          <input type="text" name="specs_capacity_en" value="{{ site_settings.specs_capacity_en }}" placeholder="English" />
+        </div>
+      </div>
+      <div class="form-group"><label>مواصفة المواقف (عربي / English)</label>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+          <input type="text" name="specs_parking" value="{{ site_settings.specs_parking }}" placeholder="عربي" />
+          <input type="text" name="specs_parking_en" value="{{ site_settings.specs_parking_en }}" placeholder="English" />
+        </div>
+      </div>
+      <div class="form-group"><label>رابط فيديو يوتيوب لجولة المزرعة (اختياري)</label><input type="text" name="video_url" value="{{ site_settings.video_url }}" placeholder="https://www.youtube.com/watch?v=..." /></div>
+      <div class="form-group"><label>رابط تضمين الخريطة الدقيق (اختياري - من مشاركة/تضمين خريطة Google)</label><input type="text" name="maps_embed_url" value="{{ site_settings.maps_embed_url }}" /></div>
+      <div class="form-group"><label>الأسئلة الشائعة بالعربية (سطر لكل سؤال: السؤال | الجواب)</label><textarea name="faq_text" rows="4">{{ site_settings.faq_text }}</textarea></div>
+      <div class="form-group"><label>الأسئلة الشائعة بالإنجليزية (Question | Answer per line)</label><textarea name="faq_text_en" rows="4">{{ site_settings.faq_text_en }}</textarea></div>
+      <div class="form-group"><label>رقم هاتف المالك</label><input type="text" name="owner_phone" value="{{ site_settings.owner_phone }}" /></div>
+      <div class="form-group"><label>رقم الواتساب (مع رمز الدولة بدون +)</label><input type="text" name="whatsapp_number" value="{{ site_settings.whatsapp_number }}" /></div>
+      <div class="form-group"><label>رابط حساب إنستغرام</label><input type="text" name="instagram_url" value="{{ site_settings.instagram_url }}" /></div>
+      <div class="form-group"><label>حساب CliQ للتحويل</label><input type="text" name="cliq_alias" value="{{ site_settings.cliq_alias }}" /></div>
+      <div class="form-group"><label>رابط خريطة Google Maps</label><input type="text" name="maps_url" value="{{ site_settings.maps_url }}" /></div>
+      <button type="submit" class="btn btn-primary btn-block">حفظ جميع التعديلات</button>
+    </form>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>إعدادات الأسعار والعربون</h2>
+      <form method="POST" action="{{ url_for('admin_save_settings') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-group"><label>سعر الفترة 12 ساعة (الأحد – الأربعاء) $</label><input type="number" name="sun_wed_price" min="0" value="{{ settings.sun_wed_price }}" required /></div>
+        <div class="form-group"><label>سعر الفترة 12 ساعة (الخميس – السبت) $</label><input type="number" name="thu_sat_price" min="0" value="{{ settings.thu_sat_price }}" required /></div>
+        <div class="form-group"><label>إضافة اليوم الكامل (24 ساعة) $</label><input type="number" name="full_day_extra" min="0" value="{{ settings.full_day_extra }}" required /></div>
+        <div class="form-group"><label>رسوم مناسبة «حفلة» $</label><input type="number" name="party_fee" min="0" value="{{ settings.party_fee }}" required /></div>
+        <div class="form-group"><label>الحد المجاني للضيوف</label><input type="number" name="free_guests_limit" min="0" value="{{ settings.free_guests_limit }}" required /></div>
+        <div class="form-group"><label>سعر الضيف الإضافي $</label><input type="number" name="extra_guest_fee" min="0" value="{{ settings.extra_guest_fee }}" required /></div>
+        <div class="form-group"><label>العربون الإلزامي $</label><input type="number" name="deposit_amount" min="0" value="{{ settings.deposit_amount }}" required /></div>
+        <button type="submit" class="btn btn-primary btn-block">حفظ الأسعار</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>مصاريف المزرعة</h2>
+      <form method="POST" action="{{ url_for('admin_add_expense') }}" style="margin-bottom: 12px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div style="display: grid; grid-template-columns: 1.4fr 0.8fr 1fr; gap: 6px;">
+          <input type="text" name="expense_title" placeholder="مثال: تنظيف وصيانة" required />
+          <input type="number" name="expense_amount" placeholder="$" min="0" required />
+          <input type="date" name="expense_date" required />
+        </div>
+        <button type="submit" class="btn btn-secondary btn-block" style="margin-top: 8px;">إضافة مصروف</button>
+      </form>
+      {% if expenses %}
+        <table>
+          <thead><tr><th>البند</th><th>المبلغ</th><th>التاريخ</th><th>حذف</th></tr></thead>
+          <tbody>
+            {% for ex in expenses %}
+              <tr>
+                <td>{{ ex.title }}</td><td>{{ ex.amount }}$</td><td>{{ ex.expense_date }}</td>
+                <td>
+                  <form method="POST" action="{{ url_for('admin_delete_expense', expense_id=ex.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit" class="btn btn-danger">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2>إغلاق أيام للصيانة</h2>
+      <form method="POST" action="{{ url_for('admin_block_date') }}" style="margin-bottom: 14px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-group"><label>التاريخ</label><input type="date" name="block_date" required /></div>
+        <div class="form-group"><label>الفترة</label>
+          <select name="block_shift"><option value="full">يوم كامل</option><option value="morning">صباحي</option><option value="evening">مسائي</option></select>
+        </div>
+        <div class="form-group"><label>السبب</label><input type="text" name="block_reason" value="صيانة" /></div>
+        <button type="submit" class="btn btn-secondary btn-block">إغلاق التاريخ</button>
+      </form>
+      {% if blocked_dates %}
+        <table>
+          <thead><tr><th>التاريخ</th><th>الفترة</th><th>السبب</th><th>فتح</th></tr></thead>
+          <tbody>
+            {% for bl in blocked_dates %}
+              <tr>
+                <td>{{ bl.block_date }}</td><td>{{ 'صباحي' if bl.shift == 'morning' else 'مسائي' }}</td><td>{{ bl.reason }}</td>
+                <td>
+                  <form method="POST" action="{{ url_for('admin_unblock_date', block_id=bl.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    <button type="submit" class="btn btn-secondary btn-sm">فتح</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2>إدارة التقييمات</h2>
+      {% if reviews %}
+        {% for r in reviews %}
+          <div class="summary-box" style="margin-top: 0; margin-bottom: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <strong>{{ r.customer_name }} ({{ r.rating }}★)</strong>
+              <span class="badge">{{ 'منشور' if r.approved else 'بانتظار الموافقة' }}</span>
+            </div>
+            <p style="margin: 6px 0; font-size: 0.9rem;">{{ r.comment }}</p>
+            <div style="display: flex; gap: 6px;">
+              {% if not r.approved %}
+                <form method="POST" action="{{ url_for('admin_approve_review', review_id=r.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                  <button type="submit" class="btn btn-primary btn-sm">نشر</button>
+                </form>
+              {% endif %}
+              <form method="POST" action="{{ url_for('admin_delete_review', review_id=r.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <button type="submit" class="btn btn-danger">حذف</button>
+              </form>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p style="color: var(--muted);">لا توجد تقييمات.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+
+<script>
+  const searchInput = document.getElementById("adminSearch");
+  const eventFilter = document.getElementById("eventFilter");
+  const statusFilter = document.getElementById("statusFilter");
+  const rows = document.querySelectorAll("#bookingsTable tbody tr");
+
+  function applyFilters() {
+    const q = (searchInput?.value || "").trim().toLowerCase();
+    const ev = eventFilter?.value || "all";
+    const st = statusFilter?.value || "all";
+    rows.forEach(row => {
+      const text = row.dataset.search.toLowerCase();
+      const matchText = !q || text.includes(q);
+      const matchEv = ev === "all" || row.dataset.event === ev;
+      const matchSt = st === "all" || row.dataset.status === st;
+      row.style.display = (matchText && matchEv && matchSt) ? "" : "none";
+    });
+  }
+
+  searchInput?.addEventListener("input", applyFilters);
+  eventFilter?.addEventListener("change", applyFilters);
+  statusFilter?.addEventListener("change", applyFilters);
+</script>
+{% endblock %}

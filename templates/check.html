@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ t.check_title }} - {{ site.site_name }}{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 740px; margin: 0 auto;">
+  <h2>{{ t.check_title }}</h2>
+  <form method="POST" action="{{ url_for('check_booking') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div class="form-group">
+      <label for="query">{{ t.check_label }}</label>
+      <input type="text" id="query" name="query" value="{{ query }}" required placeholder="{{ t.check_placeholder }}" />
+    </div>
+    <button type="submit" class="btn btn-primary">{{ t.check_btn }}</button>
+  </form>
+
+  {% if results is not none %}
+    <hr style="border: none; border-top: 1px solid var(--border); margin: 20px 0;" />
+    {% if results %}
+      {% for b in results %}
+        <div class="summary-box" style="margin-bottom: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <span><strong>{{ 'Code' if lang == 'en' else 'رمز الحجز' }}:</strong> <span class="badge">{{ b.booking_code }}</span></span>
+            <span class="status-badge status-{{ b.status }}">{{ status_labels.get(b.status, b.status) }}</span>
+          </div>
+          <p><strong>{{ t.full_name }}:</strong> {{ b.customer_name }} | <strong>{{ t.phone_label }}:</strong> {{ b.phone }}</p>
+          <p><strong>{{ t.choose_shift }}:</strong> {{ shift_labels.get(b.shift, b.shift) }}</p>
+          <p><strong>{{ t.event_type }}:</strong> {{ event_labels.get(b.event_type, b.event_type) }} | <strong>{{ t.guests_label }}:</strong> {{ b.guests }}</p>
+          <p><strong>{{ t.selected_dates_lbl }}:</strong>
+            {% for d in b.dates %}
+              <span class="date-chip">{{ d.booking_date }}</span>
+            {% endfor %}
+          </p>
+          {% if b.notes %}
+            <p><strong>{{ t.notes_label }}:</strong> {{ b.notes }}</p>
+          {% endif %}
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+            <span style="color: var(--primary); font-weight: 800; font-size: 1.1rem;">{{ 'Total' if lang == 'en' else 'الإجمالي' }}: {{ b.total_price }}$</span>
+            {% if site.whatsapp_number and b.status != 'cancelled' %}
+              <a href="https://wa.me/{{ site.whatsapp_number }}?text={{ ('طلب تعديل أو إلغاء للحجز رقم ' ~ b.booking_code) | urlencode }}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
+                {{ t.check_request_change }}
+              </a>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="alert alert-warning">{{ t.check_not_found }}</div>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

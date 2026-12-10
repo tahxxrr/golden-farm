@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}تم تأكيد الحجز - {{ site.site_name }}{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 640px; margin: 0 auto;">
+  <div class="alert alert-success no-print">تم تسجيل طلب حجزك في {{ site.site_name }} بنجاح! احتفظ برمز الحجز للاستعلام لاحقاً.</div>
+  <div class="card-title">
+    <h2 style="margin: 0;">إيصال الحجز</h2>
+    <span class="status-badge status-{{ booking.status }}">{{ status_labels.get(booking.status, booking.status) }}</span>
+  </div>
+
+  <p>
+    <strong>رمز الحجز:</strong>
+    <span class="badge" id="bookingCode">{{ booking.booking_code }}</span>
+    <button type="button" class="btn btn-ghost btn-sm no-print" onclick="navigator.clipboard.writeText('{{ booking.booking_code }}')">نسخ الرمز</button>
+  </p>
+  <p><strong>الاسم:</strong> {{ booking.customer_name }}</p>
+  <p><strong>رقم الهاتف:</strong> {{ booking.phone }}</p>
+  <p><strong>الفترة:</strong> {{ booking.shift_label }}</p>
+  <p><strong>نوع المناسبة:</strong> {{ event_labels.get(booking.event_type, booking.event_type) }}</p>
+  <p><strong>عدد الضيوف:</strong> {{ booking.guests }}</p>
+  <p><strong>التواريخ:</strong>
+    {% for d in booking.dates %}
+      <span class="date-chip">{{ d.date }} ({{ d.weekday_ar }})</span>
+    {% endfor %}
+  </p>
+  {% if booking.notes %}
+    <p><strong>ملاحظات:</strong> {{ booking.notes }}</p>
+  {% endif %}
+
+  <hr style="border: none; border-top: 1px dashed var(--border); margin: 14px 0;" />
+  <p><strong>الإجمالي الكلي:</strong> {{ booking.total_price }}$</p>
+  <p style="color: #b45309;"><strong>العربون (وصل مرفق):</strong> {{ booking.deposit_amount }}$</p>
+  <p style="font-size: 1.3rem; color: var(--primary);"><strong>المتبقي عند الوصول: {{ booking.remaining_amount }}$</strong></p>
+
+  <div class="no-print" style="margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+    <button type="button" onclick="window.print()" class="btn btn-ghost">طباعة الإيصال</button>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">حجز جديد</a>
+    <a href="{{ url_for('check_booking') }}" class="btn btn-secondary">الاستعلام عن حجز</a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}تسجيل دخول الإدارة{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 420px; margin: 40px auto;">
+  <h2>تسجيل دخول الإدارة</h2>
+  <form method="POST" action="{{ url_for('admin_login') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <div class="form-group">
+      <label for="password">كلمة المرور</label>
+      <input type="password" id="password" name="password" required autocomplete="current-password" />
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">دخول</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ 'ltr' if lang == 'en' else 'rtl' }}" data-theme="sunny">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{{ site.site_name }}{% endblock %}</title>
+  <script>
+    (function () {
+      var saved = localStorage.getItem("gf_theme");
+      if (saved === "dark" || saved === "sunny") {
+        document.documentElement.setAttribute("data-theme", saved);
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <nav class="navbar no-print">
+    <div class="navbar-inner">
+      <a href="{{ url_for('index') }}" class="brand">
+        {% if site.logo_filename %}
+          <img src="{{ url_for('logo_image', filename=site.logo_filename) }}" alt="{{ site.site_name }}" class="brand-logo" />
+        {% else %}
+          <img src="{{ url_for('static', filename='default_logo.jpeg') }}" alt="{{ site.site_name }}" class="brand-logo" />
+        {% endif %}
+        <div class="brand-text">
+          <span class="brand-title">{{ site.site_name }}</span>
+          <span class="brand-sub">{{ site.hero_badge }}</span>
+        </div>
+      </a>
+      <div class="nav-links">
+        <a href="{{ url_for('index') }}" class="{% if request.endpoint == 'index' %}active{% endif %}">{{ t.nav_new_booking }}</a>
+        <a href="{{ url_for('check_booking') }}" class="{% if request.endpoint == 'check_booking' %}active{% endif %}">{{ t.nav_check }}</a>
+        {% if session.get('is_admin') %}
+          <a href="{{ url_for('admin_dashboard') }}" class="{% if request.endpoint == 'admin_dashboard' %}active{% endif %}">{{ t.nav_admin }}</a>
+        {% endif %}
+        <button type="button" id="themeToggle" class="theme-btn" aria-label="Theme">
+          <span id="themeIcon">🌙</span>
+          <span id="themeLabel">{{ 'ليلي' if lang == 'ar' else 'Dark' }}</span>
+        </button>
+        <a href="{{ url_for('set_lang', lang='en' if lang == 'ar' else 'ar') }}" class="lang-btn">
+          {{ 'English' if lang == 'ar' else 'عربي' }}
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }} no-print">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  {% if site.whatsapp_number %}
+    <a href="https://wa.me/{{ site.whatsapp_number }}" target="_blank" rel="noopener" class="whatsapp-fab no-print">
+      {{ t.whatsapp_fab }}
+    </a>
+  {% endif %}
+
+  <script>
+    (function () {
+      var btn = document.getElementById("themeToggle");
+      var icon = document.getElementById("themeIcon");
+      var label = document.getElementById("themeLabel");
+      var isEn = {{ 'true' if lang == 'en' else 'false' }};
+
+      function syncThemeUI(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        if (theme === "dark") {
+          icon.textContent = "☀️";
+          label.textContent = isEn ? "Sunny" : "نهاري";
+        } else {
+          icon.textContent = "🌙";
+          label.textContent = isEn ? "Dark" : "ليلي";
+        }
+      }
+
+      var current = document.documentElement.getAttribute("data-theme") || "sunny";
+      syncThemeUI(current);
+
+      if (btn) {
+        btn.addEventListener("click", function () {
+          var next = (document.documentElement.getAttribute("data-theme") === "dark") ? "sunny" : "dark";
+          localStorage.setItem("gf_theme", next);
+          syncThemeUI(next);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
