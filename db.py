@@ -6,6 +6,8 @@ from collections import defaultdict
 from contextlib import contextmanager
 from datetime import date
 
+import libsql_client
+
 from pricing import (
     DEFAULT_PRICING_SETTINGS,
     DEFAULT_SITE_SETTINGS,
@@ -13,10 +15,73 @@ from pricing import (
 )
 
 DEFAULT_DB_PATH = os.environ.get("DATABASE_PATH", "bookings.db")
+TURSO_DATABASE_URL = os.environ.get("TURSO_DATABASE_URL", "")
+TURSO_AUTH_TOKEN = os.environ.get("TURSO_AUTH_TOKEN", "")
+
+
+class _TursoRow(dict):
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+class _TursoCursor:
+    def __init__(self, rs):
+        cols = list(rs.columns)
+        self._rows = [_TursoRow(zip(cols, row)) for row in rs.rows]
+        self.lastrowid = rs.last_insert_rowid
+        self.rowcount = rs.rows_affected
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        return self._rows
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
+class _TursoConn:
+    def __init__(self, url: str, token: str):
+        https_url = url.replace("libsql://", "https://", 1)
+        self._client = libsql_client.create_client_sync(url=https_url, auth_token=token)
+
+    def execute(self, sql: str, params=()):
+        rs = self._client.execute(sql, list(params))
+        return _TursoCursor(rs)
+
+    def executemany(self, sql: str, seq_of_params):
+        for p in seq_of_params:
+            self.execute(sql, p)
+
+    def executescript(self, script: str):
+        for stmt in script.split(";"):
+            s = stmt.strip()
+            if s:
+                self._client.execute(s)
+
+    def commit(self):
+        pass
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        self._client.close()
 
 
 @contextmanager
 def get_connection(db_path: str = DEFAULT_DB_PATH):
+    if TURSO_DATABASE_URL and TURSO_AUTH_TOKEN and db_path == DEFAULT_DB_PATH:
+        conn = _TursoConn(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
+        try:
+            yield conn
+        finally:
+            conn.close()
+        return
+
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -28,8 +93,6 @@ def get_connection(db_path: str = DEFAULT_DB_PATH):
         raise
     finally:
         conn.close()
-
-
 def init_db(db_path: str = DEFAULT_DB_PATH) -> None:
     with get_connection(db_path) as conn:
         conn.executescript(
