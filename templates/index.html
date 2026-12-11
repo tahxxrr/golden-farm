@@ -88,17 +88,70 @@
       <label>{{ t.choose_shift }}</label>
       <div class="pill-group" id="shiftPills">
         <button type="button" class="pill-option active" data-value="morning">
-          <span class="pill-title">{{ t.shift_morning }}</span>
-          <span class="pill-sub">{{ t.shift_morning_sub }}</span>
+          <span class="pill-title">{{ 'صباحي (12 ساعة)' if lang != 'en' else 'Morning (12h)' }}</span>
+          <span class="pill-sub">{{ 'حدد وقتك بحرية' if lang != 'en' else 'Custom hours' }}</span>
         </button>
         <button type="button" class="pill-option" data-value="evening">
-          <span class="pill-title">{{ t.shift_evening }}</span>
-          <span class="pill-sub">{{ t.shift_evening_sub }}</span>
+          <span class="pill-title">{{ 'مسائي (12 ساعة)' if lang != 'en' else 'Evening (12h)' }}</span>
+          <span class="pill-sub">{{ 'حدد وقتك بحرية' if lang != 'en' else 'Custom hours' }}</span>
         </button>
         <button type="button" class="pill-option" data-value="full">
-          <span class="pill-title">{{ t.shift_full }}</span>
-          <span class="pill-sub">{{ t.shift_full_sub }}</span>
+          <span class="pill-title">{{ 'يوم كامل (24 ساعة)' if lang != 'en' else 'Full Day (24h)' }}</span>
+          <span class="pill-sub">+{{ pricing_cfg.full_day_extra }}$</span>
         </button>
+      </div>
+    </div>
+
+    <div class="summary-box" style="margin-top: 0; margin-bottom: 14px;">
+      <div style="font-weight: 700; margin-bottom: 6px; color: var(--primary);">
+        ⏰ {{ 'حدد وقت الدخول والخروج المناسب لك' if lang != 'en' else 'Choose Your Preferred Check-in & Check-out Times' }}
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div>
+          <label for="custom_start_time" style="font-size: 0.85rem;">{{ 'وقت الدخول' if lang != 'en' else 'Check-in Time' }}</label>
+          <select id="custom_start_time" name="custom_start_time" form="bookingForm" required>
+            <option value="08:00">08:00 ص (AM)</option>
+            <option value="09:00" selected>09:00 ص (AM)</option>
+            <option value="10:00">10:00 ص (AM)</option>
+            <option value="11:00">11:00 ص (AM)</option>
+            <option value="12:00">12:00 م (PM)</option>
+            <option value="13:00">01:00 م (PM)</option>
+            <option value="14:00">02:00 م (PM)</option>
+            <option value="15:00">03:00 م (PM)</option>
+            <option value="16:00">04:00 م (PM)</option>
+            <option value="17:00">05:00 م (PM)</option>
+            <option value="18:00">06:00 م (PM)</option>
+            <option value="19:00">07:00 م (PM)</option>
+            <option value="20:00">08:00 م (PM)</option>
+            <option value="21:00">09:00 م (PM)</option>
+            <option value="22:00">10:00 م (PM)</option>
+          </select>
+        </div>
+        <div>
+          <label for="custom_end_time" style="font-size: 0.85rem;">{{ 'وقت الخروج' if lang != 'en' else 'Check-out Time' }}</label>
+          <select id="custom_end_time" name="custom_end_time" form="bookingForm" required>
+            <option value="08:00">08:00 ص (AM)</option>
+            <option value="09:00">09:00 ص (AM)</option>
+            <option value="10:00">10:00 ص (AM)</option>
+            <option value="11:00">11:00 ص (AM)</option>
+            <option value="12:00">12:00 م (PM)</option>
+            <option value="13:00">01:00 م (PM)</option>
+            <option value="14:00">02:00 م (PM)</option>
+            <option value="15:00">03:00 م (PM)</option>
+            <option value="16:00">04:00 م (PM)</option>
+            <option value="17:00">05:00 م (PM)</option>
+            <option value="18:00">06:00 م (PM)</option>
+            <option value="19:00">07:00 م (PM)</option>
+            <option value="20:00">08:00 م (PM)</option>
+            <option value="21:00" selected>09:00 م (PM)</option>
+            <option value="22:00">10:00 م (PM)</option>
+            <option value="23:00">11:00 م (PM)</option>
+            <option value="00:00">12:00 منتصف الليل</option>
+          </select>
+        </div>
+      </div>
+      <div style="font-size: 0.8rem; color: var(--muted); margin-top: 6px;">
+        💡 {{ 'ميزة مرنة: يمكنك اختيار ساعة الدخول والخروج بحرية بدلاً من الأوقات الثابتة.' if lang != 'en' else 'Flexible hours: pick the check-in and check-out times that fit your schedule.' }}
       </div>
     </div>
 
@@ -109,6 +162,10 @@
         <button type="button" class="btn btn-ghost btn-sm" id="nextMonthBtn">{{ t.next_month }}</button>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" id="todayBtn">{{ t.curr_month }}</button>
+    </div>
+
+    <div style="font-size: 0.82rem; color: var(--muted); margin-bottom: 8px;">
+      💡 {{ 'اضغط على يوم أو أكثر من الأيام المتاحة أدناه لتحديد موعد حجزك.' if lang != 'en' else 'Click one or more open dates below to select your booking days.' }}
     </div>
 
     <div class="calendar-grid" id="calendarWeekdays"></div>
@@ -124,25 +181,26 @@
 
   <section class="card">
     <h2>{{ t.step2_title }}</h2>
-    <form id="bookingForm" action="{{ url_for('book') }}" method="POST" enctype="multipart/form-data">
+    <form id="bookingForm" action="{{ url_for('book') }}" method="POST">
       <input type="hidden" name="csrf_token" id="csrfToken" value="{{ csrf_token() }}" />
       <input type="hidden" name="selected_dates" id="selectedDatesInput" required />
       <input type="hidden" name="shift" id="shiftInput" value="morning" />
       <input type="hidden" name="event_type" id="event_type" value="family" />
 
-      <!-- حقل مخفي لمنع الروبوتات -->
       <div class="hp-field" aria-hidden="true">
         <input type="text" name="website_url" id="website_url" tabindex="-1" autocomplete="off" />
       </div>
 
       <div class="form-group">
         <label for="customer_name">{{ t.full_name }}</label>
-        <input type="text" id="customer_name" name="customer_name" required minlength="2" maxlength="80" placeholder="أحمد محمد" />
+        <input type="text" id="customer_name" name="customer_name" required minlength="2" maxlength="80" placeholder="{{ 'مثال: أحمد محمد العلي' if lang != 'en' else 'e.g. Ahmad Mohammad' }}" />
+        <small style="color: var(--muted); font-size: 0.8rem;">{{ 'اكتب الاسم الكامل لصاحب الحجز (حرفان على الأقل).' if lang != 'en' else 'Enter the full name of the person booking (min 2 characters).' }}</small>
       </div>
 
       <div class="form-group">
         <label for="phone">{{ t.phone_label }}</label>
         <input type="tel" id="phone" name="phone" required placeholder="0791234567" />
+        <small style="color: var(--muted); font-size: 0.8rem;">{{ 'أدخل رقماً أردنياً فعالاً من 10 أرقام يبدأ بـ 077 أو 078 أو 079 للتواصل عبر واتساب.' if lang != 'en' else 'Enter a valid 10-digit Jordanian mobile number starting with 077, 078, or 079.' }}</small>
       </div>
 
       <div class="form-group">
@@ -152,6 +210,7 @@
           <button type="button" class="pill-option" data-value="friends"><span class="pill-title">{{ t.ev_friends }}</span></button>
           <button type="button" class="pill-option" data-value="party"><span class="pill-title">{{ t.ev_party }}</span></button>
         </div>
+        <small style="color: var(--muted); font-size: 0.8rem;">{{ 'العائلة والأصدقاء بالسعر الأساسي، والحفلات يضاف عليها رسوم مناسبة خاصة.' if lang != 'en' else 'Family & Friends use base pricing; Party bookings include an event surcharge.' }}</small>
       </div>
 
       <div class="form-group">
@@ -161,29 +220,14 @@
           <input type="number" id="guests" name="guests" min="1" max="500" value="10" required style="text-align: center; font-weight: 700;" />
           <button type="button" class="stepper-btn" id="guestsPlus">+</button>
         </div>
-      </div>
-
-      <div class="deposit-box">
-        <div style="font-weight: 700; color: var(--warning); margin-bottom: 4px;">
-          {{ t.deposit_notice_title }} {{ pricing_cfg.deposit_amount }}$
-        </div>
-        <p style="margin: 0 0 8px; font-size: 0.86rem; color: var(--muted);">{{ t.deposit_notice_desc }}</p>
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 0.92rem;">
-          <span>{{ t.cliq_account }} <strong id="cliqAliasText" style="color: var(--primary);">{{ site.cliq_alias }}</strong></span>
-          <button type="button" id="copyCliqBtn" class="copy-btn">{{ t.copy_btn }}</button>
-        </div>
-        <label for="receipt_file">{{ t.receipt_label }}</label>
-        <input type="file" id="receipt_file" name="receipt_file" accept=".png,.jpg,.jpeg,.webp,.pdf" required />
+        <small style="color: var(--muted); font-size: 0.8rem;">
+          {{ 'مشمول حتى ' ~ pricing_cfg.free_guests_limit ~ ' ضيف مجاناً، ويُضاف ' ~ pricing_cfg.extra_guest_fee ~ '$ لكل ضيف إضافي.' if lang != 'en' else 'Up to ' ~ pricing_cfg.free_guests_limit ~ ' guests included; +' ~ pricing_cfg.extra_guest_fee ~ '$ per extra guest.' }}
+        </small>
       </div>
 
       <div class="form-group">
         <label for="notes">{{ t.notes_label }}</label>
-        <textarea id="notes" name="notes" rows="2" maxlength="300"></textarea>
-      </div>
-
-      <div class="form-group">
-        <label for="captcha_answer">{{ t.human_check }} <strong>{{ captcha_q }}</strong>؟</label>
-        <input type="number" id="captcha_answer" name="captcha_answer" required placeholder="?" />
+        <textarea id="notes" name="notes" rows="2" maxlength="300" placeholder="{{ 'أي طلبات إضافية أو استفسار (اختياري)...' if lang != 'en' else 'Any special requests or notes (optional)...' }}"></textarea>
       </div>
 
       <div class="summary-box">
@@ -191,6 +235,9 @@
           {{ t.selected_dates_lbl }} (<span id="daysCount">0</span>):
         </div>
         <div id="selectedDatesBadges" style="color: var(--muted); font-size: 0.85rem;">{{ t.no_dates_yet }}</div>
+        <div style="margin-top: 8px; font-size: 0.83rem; color: var(--primary);">
+          ℹ️ {{ 'ستظهر لك التكلفة الإجمالية وتفاصيل السعر للمراجعة قبل التأكيد، وبعدها يمكنك دفع العربون (' ~ pricing_cfg.deposit_amount ~ '$) في الخطوة الأخيرة.' if lang != 'en' else 'You will review the exact total price before confirming, then complete the ' ~ pricing_cfg.deposit_amount ~ '$ deposit at the final step.' }}
+        </div>
       </div>
 
       <label style="display: flex; align-items: center; gap: 8px; margin-top: 14px; font-weight: 600; cursor: pointer;">
@@ -201,7 +248,7 @@
       <div id="previewError" class="alert alert-error" style="display: none; margin-top: 12px;"></div>
 
       <button type="button" id="previewBtn" class="btn btn-primary btn-block" style="margin-top: 16px;">
-        {{ t.review_confirm_btn }}
+        {{ 'مراجعة السعر وتأكيد الحجز' if lang != 'en' else 'Review Price & Confirm Booking' }}
       </button>
     </form>
   </section>
@@ -248,58 +295,14 @@
 </section>
 {% endif %}
 
-<section class="card" id="reviews">
-  <div class="card-title">
-    <h2 style="margin: 0;">{{ t.reviews_title }} {% if avg_rating %}({{ avg_rating }} / 5 ★){% endif %}</h2>
-  </div>
-  <div class="grid-2">
-    <div>
-      {% if reviews %}
-        {% for r in reviews %}
-          <div class="summary-box" style="margin-top: 0; margin-bottom: 10px;">
-            <div style="display: flex; justify-content: space-between;">
-              <strong>{{ r.customer_name }}</strong>
-              <span style="color: var(--gold);">★ {{ r.rating }} / 5</span>
-            </div>
-            <p style="margin: 6px 0 0; color: var(--muted); font-size: 0.92rem;">{{ r.comment }}</p>
-          </div>
-        {% endfor %}
-      {% else %}
-        <p style="color: var(--muted);">—</p>
-      {% endif %}
-    </div>
-    <form method="POST" action="{{ url_for('submit_review') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-      <h3 style="margin-bottom: 10px;">{{ t.add_review }}</h3>
-      <div class="form-group">
-        <label>{{ t.full_name }}</label>
-        <input type="text" name="review_name" required minlength="2" maxlength="60" />
-      </div>
-      <div class="form-group">
-        <label>★</label>
-        <select name="review_rating">
-          <option value="5">5 ★</option>
-          <option value="4">4 ★</option>
-          <option value="3">3 ★</option>
-          <option value="2">2 ★</option>
-          <option value="1">1 ★</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>{{ t.notes_label }}</label>
-        <textarea name="review_comment" rows="2" required minlength="4" maxlength="300"></textarea>
-      </div>
-      <button type="submit" class="btn btn-secondary btn-block">{{ t.send_review }}</button>
-    </form>
-  </div>
-</section>
-
 <div class="modal-backdrop" id="confirmModal">
   <div class="modal">
     <h3>{{ t.modal_title }}</h3>
     <div id="modalBody" style="margin-bottom: 18px;"></div>
     <div style="display: flex; gap: 10px;">
-      <button type="button" id="confirmSubmitBtn" class="btn btn-primary" style="flex: 1;">{{ t.modal_confirm }}</button>
+      <button type="button" id="confirmSubmitBtn" class="btn btn-primary" style="flex: 1;">
+        {{ 'تأكيد الحجز والانتقال لدفع العربون' if lang != 'en' else 'Confirm & Proceed to Deposit' }}
+      </button>
       <button type="button" id="cancelModalBtn" class="btn btn-secondary" style="flex: 1;">{{ t.modal_edit }}</button>
     </div>
   </div>
@@ -414,12 +417,25 @@
     }
   }
 
+  const startTimeSelect = document.getElementById("custom_start_time");
+  const endTimeSelect = document.getElementById("custom_end_time");
+
   document.querySelectorAll("#shiftPills .pill-option").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#shiftPills .pill-option").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
       const newShift = btn.dataset.value;
       document.getElementById("shiftInput").value = newShift;
+      if (newShift === "morning") {
+        startTimeSelect.value = "09:00";
+        endTimeSelect.value = "21:00";
+      } else if (newShift === "evening") {
+        startTimeSelect.value = "21:00";
+        endTimeSelect.value = "09:00";
+      } else {
+        startTimeSelect.value = "10:00";
+        endTimeSelect.value = "10:00";
+      }
       for (const iso of Array.from(selectedDates)) {
         if (!isDateAvailableForShift(iso, newShift)) selectedDates.delete(iso);
       }
@@ -489,18 +505,6 @@
     renderCalendar();
   });
 
-  const copyBtn = document.getElementById("copyCliqBtn");
-  if (copyBtn) {
-    copyBtn.addEventListener("click", async () => {
-      const text = document.getElementById("cliqAliasText").textContent.trim();
-      try {
-        await navigator.clipboard.writeText(text);
-        copyBtn.textContent = {{ t.copied_btn | tojson }};
-        setTimeout(() => { copyBtn.textContent = {{ t.copy_btn | tojson }}; }, 2000);
-      } catch (e) {}
-    });
-  }
-
   const galleryItems = Array.from(document.querySelectorAll(".gallery-item[data-src]"));
   const lbModal = document.getElementById("lightboxModal");
   const lbImg = document.getElementById("lbImg");
@@ -546,18 +550,15 @@
       return;
     }
 
-    const receiptInput = document.getElementById("receipt_file");
-    const hasReceipt = receiptInput.files && receiptInput.files.length > 0;
-
     const payload = {
       csrf_token: document.getElementById("csrfToken").value,
       website_url: document.getElementById("website_url").value,
-      captcha_answer: document.getElementById("captcha_answer").value,
-      has_receipt: hasReceipt,
       customer_name: document.getElementById("customer_name").value.trim(),
       phone: document.getElementById("phone").value.trim(),
       selected_dates: sorted.join(","),
       shift: document.getElementById("shiftInput").value,
+      custom_start_time: startTimeSelect.value,
+      custom_end_time: endTimeSelect.value,
       event_type: document.getElementById("event_type").value,
       guests: document.getElementById("guests").value,
       terms_accepted: document.getElementById("terms_accepted").checked,
@@ -581,13 +582,14 @@
         <p><strong>${lang === "en" ? "Name" : "الاسم"}:</strong> ${payload.customer_name}</p>
         <p><strong>${lang === "en" ? "Phone" : "الهاتف"}:</strong> ${payload.phone}</p>
         <p><strong>${lang === "en" ? "Shift" : "الفترة"}:</strong> ${data.shift_label}</p>
+        <p><strong>${lang === "en" ? "Time" : "الوقت"}:</strong> ${lang === "en" ? "From" : "من"} ${data.custom_start_time} ${lang === "en" ? "to" : "إلى"} ${data.custom_end_time}</p>
         <p><strong>${lang === "en" ? "Dates" : "التواريخ"}:</strong> ${data.dates.join(" ، ")}</p>
         <p><strong>${lang === "en" ? "Event" : "المناسبة"}:</strong> ${eventLabels[payload.event_type]}</p>
         <p><strong>${lang === "en" ? "Guests" : "الضيوف"}:</strong> ${payload.guests}</p>
         <hr style="border: none; border-top: 1px dashed var(--border); margin: 12px 0;" />
-        <p style="margin: 4px 0;"><strong>${lang === "en" ? "Total Price" : "الإجمالي الكلي"}:</strong> ${data.total_price}$</p>
-        <p style="margin: 4px 0; color: var(--warning);"><strong>${lang === "en" ? "Required Deposit (Receipt Attached)" : "العربون الإلزامي (تم إرفاق الوصل)"}:</strong> ${data.deposit_amount}$</p>
-        <p style="font-size: 1.2rem; color: var(--primary); margin: 6px 0 0;"><strong>${lang === "en" ? "Remaining on Arrival" : "المتبقي عند الوصول"}: ${data.remaining_amount}$</strong></p>
+        <p style="font-size: 1.25rem; color: var(--primary); margin: 4px 0;"><strong>${lang === "en" ? "Total Price" : "الإجمالي الكلي"}: ${data.total_price}$</strong></p>
+        <p style="margin: 4px 0; color: var(--warning);"><strong>${lang === "en" ? "Deposit Required Next" : "العربون المطلوب في الخطوة التالية"}:</strong> ${data.deposit_amount}$</p>
+        <p style="margin: 4px 0; color: var(--muted);"><strong>${lang === "en" ? "Remaining on Arrival" : "المتبقي عند الوصول"}:</strong> ${data.remaining_amount}$</p>
       `;
       modal.classList.add("open");
     } catch (e) {
