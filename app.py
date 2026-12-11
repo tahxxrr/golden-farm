@@ -233,7 +233,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' https://fonts.gstatic.com data:; "
             "img-src 'self' data: blob: https:; "
-            "frame-src 'self' https://www.youtube.com https://www.google.com https://maps.google.com;"
+            "frame-src 'self' https://www.google.com https://maps.google.com;"
         )
         return response
 
