@@ -254,17 +254,6 @@
   </section>
 </div>
 
-{% if site.video_embed_url or site.maps_embed_url %}
-<div class="{% if site.video_embed_url and site.maps_embed_url %}grid-equal{% endif %}">
-  {% if site.video_embed_url %}
-    <section class="card">
-      <h2 style="margin-bottom: 14px;">{{ t.video_title }}</h2>
-      <div class="embed-box">
-        <iframe src="{{ site.video_embed_url }}" title="{{ t.video_title }}" allowfullscreen loading="lazy"></iframe>
-      </div>
-    </section>
-  {% endif %}
-
   {% if site.maps_embed_url %}
     <section class="card">
       <div class="card-title">
@@ -278,8 +267,7 @@
       </div>
     </section>
   {% endif %}
-</div>
-{% endif %}
+
 
 {% if faq_list %}
 <section class="card" id="faq">
