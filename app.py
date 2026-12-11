@@ -100,6 +100,18 @@ def _extract_embed_from_maps_url(raw: str) -> str:
         return f"https://maps.google.com/maps?q={m_at.group(1)},{m_at.group(2)}&z=16&output=embed"
     return ""
 
+def _is_valid_receipt_file(file_storage, ext):
+    try:
+        raw = file_storage.read()
+        file_storage.seek(0)
+        if ext == "pdf":
+            return raw.startswith(b"%PDF-") and len(raw) > 100
+        img = Image.open(io.BytesIO(raw))
+        img.verify()
+        return img.format in ["JPEG", "PNG", "WEBP"]
+    except Exception:
+        return False
+
 
 def _resolve_maps_embed_url(maps_url: str) -> str:
     direct = _extract_embed_from_maps_url(maps_url)
@@ -471,6 +483,9 @@ def create_app(test_config: dict | None = None) -> Flask:
             return redirect(url_for("index"))
 
         safe_ext = secure_filename(file_obj.filename).rsplit(".", 1)[-1].lower()
+        if not _is_valid_receipt_file(file_obj, safe_ext):
+            flash("الملف المرفوع تالف أو مزيف، يرجى رفع صورة إيصال حقيقية.", "error")
+            return redirect(url_for("index"))
         receipt_filename = f"rcpt_{secrets.token_hex(8)}.{safe_ext}"
         file_obj.save(os.path.join(app.config["UPLOAD_FOLDER"], receipt_filename))
 
