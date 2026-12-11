@@ -1,4 +1,5 @@
 from datetime import date, datetime
+import re
 
 WEEKDAY_AR = {
     6: "الأحد",
@@ -172,10 +173,14 @@ def validate_booking_input(
     if len(name_clean) < 2 or len(name_clean) > 80:
         errors.append("الاسم يجب أن يكون بين 2 و80 حرفاً.")
 
-    phone_clean = (phone or "").strip().replace(" ", "").replace("-", "")
-    digits_only = phone_clean[1:] if phone_clean.startswith("+") else phone_clean
-    if not digits_only.isdigit() or not (8 <= len(digits_only) <= 15):
-        errors.append("رقم الهاتف غير صالح (أدخل 8 إلى 15 رقماً).")
+    phone_clean = (phone or "").strip().replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
+    if phone_clean.startswith("+962"):
+        phone_clean = "0" + phone_clean[4:]
+    elif phone_clean.startswith("00962"):
+        phone_clean = "0" + phone_clean[5:]
+
+    if not (len(phone_clean) == 10 and phone_clean.isdigit() and phone_clean[:3] in ("077", "078", "079")):
+        errors.append("رقم الهاتف غير صالح (أدخل رقماً أردنياً صحيحاً مكوناً من 10 أرقام يبدأ بـ 077 أو 078 أو 079).")
 
     shift_clean = (shift or "").strip().lower()
     if shift_clean not in SHIFTS:
