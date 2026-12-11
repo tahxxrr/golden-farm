@@ -1,10 +1,12 @@
+import base64
 import csv
 import hmac
 import io
-import io
 import json
 import os
-import os
+import csv
+import hmac
+import json
 import re
 import secrets
 import urllib.request
@@ -36,6 +38,8 @@ from threading import Thread
 from PIL import Image
 
 from db import (
+    get_uploaded_blob,
+    save_uploaded_blob,
     add_blocked_date,
     add_expense,
     add_gallery_photo,
@@ -343,14 +347,54 @@ def create_app(test_config: dict | None = None) -> Flask:
             photos=photos,
             captcha_q=captcha_q,
         )
+    def _persist_uploaded_file(file_obj, folder: str, filename: str, max_px: int = 1280) -> None:
+        file_obj.seek(0)
+        raw = file_obj.read()
+        ext = filename.rsplit(".", 1)[-1].lower()
+        mime = "application/pdf" if ext == "pdf" else "image/jpeg"
+
+        if ext != "pdf":
+            try:
+                img = Image.open(io.BytesIO(raw))
+                if img.mode in ("RGBA", "P"):
+                    img = img.convert("RGB")
+                img.thumbnail((max_px, max_px))
+                buf = io.BytesIO()
+                img.save(buf, format="JPEG", quality=82, optimize=True)
+                raw = buf.getvalue()
+                mime = "image/jpeg"
+            except Exception:
+                pass
+
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, filename), "wb") as f:
+            f.write(raw)
+
+        save_uploaded_blob(
+            filename,
+            base64.b64encode(raw).decode("ascii"),
+            mime,
+            app.config["DATABASE_PATH"],
+        )
+
+    def _serve_persisted_file(folder: str, filename: str):
+        safe_name = secure_filename(filename)
+        local_path = os.path.join(folder, safe_name)
+        if os.path.exists(local_path):
+            return send_from_directory(folder, safe_name)
+        blob = get_uploaded_blob(safe_name, app.config["DATABASE_PATH"])
+        if not blob:
+            abort(404)
+        mime, data_b64 = blob
+        return Response(base64.b64decode(data_b64), mimetype=mime)
 
     @app.route("/gallery/<filename>", methods=["GET"])
     def gallery_image(filename: str):
-        return send_from_directory(app.config["GALLERY_FOLDER"], secure_filename(filename))
+        return _serve_persisted_file(app.config["GALLERY_FOLDER"], filename)
 
     @app.route("/logo/<filename>", methods=["GET"])
     def logo_image(filename: str):
-        return send_from_directory(app.config["LOGO_FOLDER"], secure_filename(filename))
+        return _serve_persisted_file(app.config["LOGO_FOLDER"], filename)
 
     @app.route("/waitlist", methods=["POST"])
     def submit_waitlist():
@@ -499,8 +543,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             flash("الملف المرفوع تالف أو مزيف، يرجى رفع صورة إيصال حقيقية.", "error")
             return redirect(url_for("index"))
         receipt_filename = f"rcpt_{secrets.token_hex(8)}.{safe_ext}"
-        file_obj.save(os.path.join(app.config["UPLOAD_FOLDER"], receipt_filename))
-
+        _persist_uploaded_file(file_obj, app.config["UPLOAD_FOLDER"], receipt_filename, max_px=1200)
         try:
             booking = create_booking(
                 customer_name=cleaned["customer_name"],
@@ -606,7 +649,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             return redirect(url_for("admin_dashboard"))
         ext = secure_filename(file_obj.filename).rsplit(".", 1)[-1].lower()
         fname = f"logo_{secrets.token_hex(6)}.{ext}"
-        file_obj.save(os.path.join(app.config["LOGO_FOLDER"], fname))
+        _persist_uploaded_file(file_obj, app.config["LOGO_FOLDER"], fname, max_px=600)
         update_settings({"logo_filename": fname}, app.config["DATABASE_PATH"])
         flash("تم تحديث شعار المزرعة بنجاح.", "success")
         return redirect(url_for("admin_dashboard"))
@@ -684,7 +727,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             if file_obj and file_obj.filename and _allowed_ext(file_obj.filename, ALLOWED_PHOTO_EXTS):
                 ext = secure_filename(file_obj.filename).rsplit(".", 1)[-1].lower()
                 fname = f"farm_{secrets.token_hex(8)}.{ext}"
-                file_obj.save(os.path.join(app.config["GALLERY_FOLDER"], fname))
+                _persist_uploaded_file(file_obj, app.config["GALLERY_FOLDER"], fname, max_px=1400)
                 add_gallery_photo(fname, caption, app.config["DATABASE_PATH"])
                 uploaded += 1
         if uploaded:
@@ -708,8 +751,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.route("/admin/receipt/<filename>", methods=["GET"])
     @admin_required
     def admin_view_receipt(filename: str):
-        return send_from_directory(app.config["UPLOAD_FOLDER"], secure_filename(filename))
-
+        return _serve_persisted_file(app.config["UPLOAD_FOLDER"], filename)
+        
     @app.route("/admin/status/<int:booking_id>", methods=["POST"])
     @admin_required
     def admin_update_status(booking_id: int):
