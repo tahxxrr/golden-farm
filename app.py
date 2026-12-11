@@ -219,6 +219,23 @@ def create_app(test_config: dict | None = None) -> Flask:
     os.makedirs(app.config["LOGO_FOLDER"], exist_ok=True)
     init_db(app.config["DATABASE_PATH"])
     app.teardown_appcontext(close_request_db)
+    @app.after_request
+    def add_security_headers(response):
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; "
+            "img-src 'self' data: blob: https:; "
+            "frame-src 'self' https://www.youtube.com https://www.google.com https://maps.google.com;"
+        )
+        return response
 
     failed_logins: dict[str, list[float]] = defaultdict(list)
     booking_rate: dict[str, list[float]] = defaultdict(list)
