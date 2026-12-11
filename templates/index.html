@@ -8,9 +8,9 @@
     <div style="flex: 1; min-width: 260px;">
       <div class="hero-brand-row">
         {% if site.logo_filename %}
-          <img src="{{ url_for('logo_image', filename=site.logo_filename) }}" alt="{{ site.site_name }}" class="hero-logo-lg" />
+          <img src="{{ url_for('logo_image', filename=site.logo_filename) }}" alt="{{ site.site_name }}" class="hero-logo-lg" width="72" height="72">
         {% else %}
-          <img src="{{ url_for('static', filename='default_logo.jpeg') }}" alt="{{ site.site_name }}" class="hero-logo-lg" />
+          <img src="{{ url_for('static', filename='default_logo.jpeg') }}" alt="{{ site.site_name }}" class="hero-logo-lg" width="72" height="72">
         {% endif %}
         <div>
           <span class="hero-badge-pill">{{ site.hero_badge }}</span>
@@ -66,7 +66,7 @@
   <div class="gallery-grid">
     {% for p in photos %}
       <figure class="gallery-item" data-index="{{ loop.index0 }}" data-src="{{ url_for('gallery_image', filename=p.filename) }}" data-caption="{{ p.caption or site.site_name }}">
-        <img src="{{ url_for('gallery_image', filename=p.filename) }}" alt="{{ p.caption or site.site_name }}" loading="lazy" />
+        <img src="{{ url_for('gallery_image', filename=p.filename) }}" alt="{{ p.caption or site.site_name }}" loading="lazy">
         {% if p.caption %}<figcaption>{{ p.caption }}</figcaption>{% endif %}
       </figure>
     {% endfor %}
@@ -109,7 +109,7 @@
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
         <div>
           <label for="custom_start_time" style="font-size: 0.85rem;">{{ 'وقت الدخول' if lang != 'en' else 'Check-in Time' }}</label>
-          <select id="custom_start_time" name="custom_start_time" form="bookingForm" required>
+          <select id="custom_start_time" name="custom_start_time" form="bookingForm">
             <option value="08:00">08:00 ص (AM)</option>
             <option value="09:00" selected>09:00 ص (AM)</option>
             <option value="10:00">10:00 ص (AM)</option>
@@ -129,7 +129,7 @@
         </div>
         <div>
           <label for="custom_end_time" style="font-size: 0.85rem;">{{ 'وقت الخروج' if lang != 'en' else 'Check-out Time' }}</label>
-          <select id="custom_end_time" name="custom_end_time" form="bookingForm" required>
+          <select id="custom_end_time" name="custom_end_time" form="bookingForm">
             <option value="08:00">08:00 ص (AM)</option>
             <option value="09:00">09:00 ص (AM)</option>
             <option value="10:00">10:00 ص (AM)</option>
@@ -169,7 +169,7 @@
     </div>
 
     <div class="calendar-grid" id="calendarWeekdays"></div>
-    <div class="calendar-grid" id="calendarDays"></div>
+    <div class="calendar-grid" id="calendarDays" style="min-height: 290px;"></div>
 
     <div class="legend">
       <span class="legend-item"><span class="dot" style="background: var(--surface-soft); border: 1.5px solid var(--border);"></span> {{ t.legend_avail }}</span>
@@ -182,24 +182,24 @@
   <section class="card">
     <h2>{{ t.step2_title }}</h2>
     <form id="bookingForm" action="{{ url_for('book') }}" method="POST">
-      <input type="hidden" name="csrf_token" id="csrfToken" value="{{ csrf_token() }}" />
-      <input type="hidden" name="selected_dates" id="selectedDatesInput" required />
-      <input type="hidden" name="shift" id="shiftInput" value="morning" />
-      <input type="hidden" name="event_type" id="event_type" value="family" />
+      <input type="hidden" name="csrf_token" id="csrfToken" value="{{ csrf_token() }}">
+      <input type="hidden" name="selected_dates" id="selectedDatesInput">
+      <input type="hidden" name="shift" id="shiftInput" value="morning">
+      <input type="hidden" name="event_type" id="event_type" value="family">
 
       <div class="hp-field" aria-hidden="true">
-        <input type="text" name="website_url" id="website_url" tabindex="-1" autocomplete="off" />
+        <input type="text" name="website_url" id="website_url" tabindex="-1" autocomplete="off">
       </div>
 
       <div class="form-group">
         <label for="customer_name">{{ t.full_name }}</label>
-        <input type="text" id="customer_name" name="customer_name" required minlength="2" maxlength="80" placeholder="{{ 'مثال: أحمد محمد العلي' if lang != 'en' else 'e.g. Ahmad Mohammad' }}" />
+        <input type="text" id="customer_name" name="customer_name" required minlength="2" maxlength="80" placeholder="{{ 'مثال: أحمد محمد العلي' if lang != 'en' else 'e.g. Ahmad Mohammad' }}">
         <small style="color: var(--muted); font-size: 0.8rem;">{{ 'اكتب الاسم الكامل لصاحب الحجز (حرفان على الأقل).' if lang != 'en' else 'Enter the full name of the person booking (min 2 characters).' }}</small>
       </div>
 
       <div class="form-group">
         <label for="phone">{{ t.phone_label }}</label>
-        <input type="tel" id="phone" name="phone" required placeholder="0791234567" />
+        <input type="tel" id="phone" name="phone" required placeholder="0791234567">
         <small style="color: var(--muted); font-size: 0.8rem;">{{ 'أدخل رقماً أردنياً فعالاً من 10 أرقام يبدأ بـ 077 أو 078 أو 079 للتواصل عبر واتساب.' if lang != 'en' else 'Enter a valid 10-digit Jordanian mobile number starting with 077, 078, or 079.' }}</small>
       </div>
 
@@ -217,7 +217,7 @@
         <label for="guests">{{ t.guests_label }}</label>
         <div class="stepper">
           <button type="button" class="stepper-btn" id="guestsMinus">-</button>
-          <input type="number" id="guests" name="guests" min="1" max="500" value="10" required style="text-align: center; font-weight: 700;" />
+          <input type="number" id="guests" name="guests" min="1" max="500" value="10" required style="text-align: center; font-weight: 700;">
           <button type="button" class="stepper-btn" id="guestsPlus">+</button>
         </div>
         <small style="color: var(--muted); font-size: 0.8rem;">
@@ -241,7 +241,7 @@
       </div>
 
       <label style="display: flex; align-items: center; gap: 8px; margin-top: 14px; font-weight: 600; cursor: pointer;">
-        <input type="checkbox" id="terms_accepted" name="terms_accepted" required />
+        <input type="checkbox" id="terms_accepted" name="terms_accepted" required>
         <span>{{ site.terms_text }}</span>
       </label>
 
@@ -260,7 +260,7 @@
     <section class="card">
       <h2 style="margin-bottom: 14px;">{{ t.video_title }}</h2>
       <div class="embed-box">
-        <iframe src="{{ site.video_embed_url }}" allowfullscreen loading="lazy"></iframe>
+        <iframe src="{{ site.video_embed_url }}" title="{{ t.video_title }}" allowfullscreen loading="lazy"></iframe>
       </div>
     </section>
   {% endif %}
@@ -274,7 +274,7 @@
         {% endif %}
       </div>
       <div class="embed-box">
-        <iframe src="{{ site.maps_embed_url }}" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+        <iframe src="{{ site.maps_embed_url }}" title="{{ t.map_section_title }}" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
       </div>
     </section>
   {% endif %}
@@ -312,7 +312,7 @@
   <button type="button" class="lightbox-close" id="lbClose">✕</button>
   <button type="button" class="lightbox-btn lightbox-prev" id="lbPrev">‹</button>
   <div class="lightbox-content">
-    <img id="lbImg" src="" alt="" />
+    <img id="lbImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="">
     <div id="lbCaption" class="lightbox-caption"></div>
   </div>
   <button type="button" class="lightbox-btn lightbox-next" id="lbNext">›</button>
@@ -362,247 +362,4 @@
 
     for (let i = 0; i < firstDay; i++) {
       const empty = document.createElement("div");
-      empty.className = "cal-day empty";
-      container.appendChild(empty);
-    }
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const iso = formatIso(currentYear, currentMonth, d);
-      const cell = document.createElement("div");
-      cell.className = "cal-day";
-      if (iso === todayIso) cell.classList.add("today");
-
-      const isPast = iso < todayIso;
-      const taken = availabilityMap[iso] || [];
-      const available = !isPast && isDateAvailableForShift(iso, activeShift);
-
-      let labelText = lang === "en" ? "Open" : "متاح";
-      if (isPast) {
-        cell.classList.add("past", "disabled");
-        labelText = "—";
-      } else if (!available) {
-        cell.classList.add("booked", "disabled");
-        labelText = lang === "en" ? "Booked" : (taken.length >= 2 ? "محجوز" : (taken.includes("morning") ? "صباحي محجوز" : "مسائي محجوز"));
-      } else if (selectedDates.has(iso)) {
-        cell.classList.add("selected");
-        labelText = lang === "en" ? "Selected" : "محدد";
-      } else if (taken.length === 1) {
-        cell.classList.add("partial");
-        labelText = lang === "en" ? "Half Open" : (taken[0] === "morning" ? "متاح مساءً" : "متاح صباحاً");
-      }
-
-      cell.innerHTML = `<span class="cal-num">${d}</span><span class="cal-price">${labelText}</span>`;
-
-      if (available) {
-        cell.addEventListener("click", () => {
-          if (selectedDates.has(iso)) selectedDates.delete(iso);
-          else selectedDates.add(iso);
-          renderCalendar();
-          updateSelectedBadges();
-        });
-      }
-      container.appendChild(cell);
-    }
-  }
-
-  function updateSelectedBadges() {
-    const sorted = Array.from(selectedDates).sort();
-    document.getElementById("selectedDatesInput").value = sorted.join(",");
-    document.getElementById("daysCount").textContent = sorted.length;
-    const badges = document.getElementById("selectedDatesBadges");
-    if (sorted.length) {
-      badges.innerHTML = sorted.map(d => `<span class="date-chip">${d}</span>`).join("");
-    } else {
-      badges.textContent = {{ t.no_dates_yet | tojson }};
-    }
-  }
-
-  const startTimeSelect = document.getElementById("custom_start_time");
-  const endTimeSelect = document.getElementById("custom_end_time");
-
-  document.querySelectorAll("#shiftPills .pill-option").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#shiftPills .pill-option").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      const newShift = btn.dataset.value;
-      document.getElementById("shiftInput").value = newShift;
-      if (newShift === "morning") {
-        startTimeSelect.value = "09:00";
-        endTimeSelect.value = "21:00";
-      } else if (newShift === "evening") {
-        startTimeSelect.value = "21:00";
-        endTimeSelect.value = "09:00";
-      } else {
-        startTimeSelect.value = "10:00";
-        endTimeSelect.value = "10:00";
-      }
-      for (const iso of Array.from(selectedDates)) {
-        if (!isDateAvailableForShift(iso, newShift)) selectedDates.delete(iso);
-      }
-      renderCalendar();
-      updateSelectedBadges();
-    });
-  });
-
-  document.querySelectorAll("#eventPills .pill-option").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#eventPills .pill-option").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById("event_type").value = btn.dataset.value;
-    });
-  });
-
-  const guestsInput = document.getElementById("guests");
-  document.getElementById("guestsMinus").addEventListener("click", () => {
-    guestsInput.value = Math.max(1, (parseInt(guestsInput.value || "1", 10) - 1));
-  });
-  document.getElementById("guestsPlus").addEventListener("click", () => {
-    guestsInput.value = Math.min(500, (parseInt(guestsInput.value || "1", 10) + 1));
-  });
-
-  document.getElementById("clearDatesBtn").addEventListener("click", () => {
-    selectedDates.clear();
-    renderCalendar();
-    updateSelectedBadges();
-  });
-
-  document.getElementById("quickWeekendBtn").addEventListener("click", () => {
-    const activeShift = document.getElementById("shiftInput").value;
-    const start = new Date(todayParts[0], todayParts[1] - 1, todayParts[2]);
-    for (let i = 0; i < 60; i++) {
-      const candidate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-      if (candidate.getDay() === 5) {
-        const friIso = formatIso(candidate.getFullYear(), candidate.getMonth(), candidate.getDate());
-        const satDate = new Date(candidate.getFullYear(), candidate.getMonth(), candidate.getDate() + 1);
-        const satIso = formatIso(satDate.getFullYear(), satDate.getMonth(), satDate.getDate());
-        if (isDateAvailableForShift(friIso, activeShift) && isDateAvailableForShift(satIso, activeShift)) {
-          selectedDates.clear();
-          selectedDates.add(friIso);
-          selectedDates.add(satIso);
-          currentYear = candidate.getFullYear();
-          currentMonth = candidate.getMonth();
-          renderCalendar();
-          updateSelectedBadges();
-          return;
-        }
-      }
-    }
-  });
-
-  document.getElementById("prevMonthBtn").addEventListener("click", () => {
-    currentMonth--;
-    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
-    renderCalendar();
-  });
-  document.getElementById("nextMonthBtn").addEventListener("click", () => {
-    currentMonth++;
-    if (currentMonth > 11) { currentMonth = 0; currentYear++; }
-    renderCalendar();
-  });
-  document.getElementById("todayBtn").addEventListener("click", () => {
-    currentYear = todayParts[0];
-    currentMonth = todayParts[1] - 1;
-    renderCalendar();
-  });
-
-  const galleryItems = Array.from(document.querySelectorAll(".gallery-item[data-src]"));
-  const lbModal = document.getElementById("lightboxModal");
-  const lbImg = document.getElementById("lbImg");
-  const lbCaption = document.getElementById("lbCaption");
-  let lbIndex = 0;
-
-  function showLightbox(idx) {
-    if (!galleryItems.length) return;
-    lbIndex = (idx + galleryItems.length) % galleryItems.length;
-    lbImg.src = galleryItems[lbIndex].dataset.src;
-    lbCaption.textContent = galleryItems[lbIndex].dataset.caption || "";
-    lbModal.classList.add("open");
-  }
-
-  galleryItems.forEach((el, idx) => {
-    el.addEventListener("click", () => showLightbox(idx));
-  });
-  document.getElementById("lbClose")?.addEventListener("click", () => lbModal.classList.remove("open"));
-  document.getElementById("lbPrev")?.addEventListener("click", () => showLightbox(lbIndex - 1));
-  document.getElementById("lbNext")?.addEventListener("click", () => showLightbox(lbIndex + 1));
-  lbModal?.addEventListener("click", (e) => {
-    if (e.target === lbModal) lbModal.classList.remove("open");
-  });
-  document.addEventListener("keydown", (e) => {
-    if (!lbModal.classList.contains("open")) return;
-    if (e.key === "Escape") lbModal.classList.remove("open");
-    if (e.key === "ArrowLeft") showLightbox(lbIndex - 1);
-    if (e.key === "ArrowRight") showLightbox(lbIndex + 1);
-  });
-
-  const modal = document.getElementById("confirmModal");
-  const errorBox = document.getElementById("previewError");
-
-  document.getElementById("previewBtn").addEventListener("click", async () => {
-    errorBox.style.display = "none";
-    const form = document.getElementById("bookingForm");
-    if (!form.reportValidity()) return;
-
-    const sorted = Array.from(selectedDates).sort();
-    if (sorted.length === 0) {
-      errorBox.textContent = lang === "en" ? "Please select at least one date." : "يرجى اختيار تاريخ واحد على الأقل من التقويم.";
-      errorBox.style.display = "block";
-      return;
-    }
-
-    const payload = {
-      csrf_token: document.getElementById("csrfToken").value,
-      website_url: document.getElementById("website_url").value,
-      customer_name: document.getElementById("customer_name").value.trim(),
-      phone: document.getElementById("phone").value.trim(),
-      selected_dates: sorted.join(","),
-      shift: document.getElementById("shiftInput").value,
-      custom_start_time: startTimeSelect.value,
-      custom_end_time: endTimeSelect.value,
-      event_type: document.getElementById("event_type").value,
-      guests: document.getElementById("guests").value,
-      terms_accepted: document.getElementById("terms_accepted").checked,
-      notes: document.getElementById("notes").value.trim(),
-    };
-
-    try {
-      const res = await fetch("{{ url_for('api_preview_price') }}", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        errorBox.textContent = (data.errors || ["حدث خطأ في البيانات."]).join(" — ");
-        errorBox.style.display = "block";
-        return;
-      }
-
-      document.getElementById("modalBody").innerHTML = `
-        <p><strong>${lang === "en" ? "Name" : "الاسم"}:</strong> ${payload.customer_name}</p>
-        <p><strong>${lang === "en" ? "Phone" : "الهاتف"}:</strong> ${payload.phone}</p>
-        <p><strong>${lang === "en" ? "Shift" : "الفترة"}:</strong> ${data.shift_label}</p>
-        <p><strong>${lang === "en" ? "Time" : "الوقت"}:</strong> ${lang === "en" ? "From" : "من"} ${data.custom_start_time} ${lang === "en" ? "to" : "إلى"} ${data.custom_end_time}</p>
-        <p><strong>${lang === "en" ? "Dates" : "التواريخ"}:</strong> ${data.dates.join(" ، ")}</p>
-        <p><strong>${lang === "en" ? "Event" : "المناسبة"}:</strong> ${eventLabels[payload.event_type]}</p>
-        <p><strong>${lang === "en" ? "Guests" : "الضيوف"}:</strong> ${payload.guests}</p>
-        <hr style="border: none; border-top: 1px dashed var(--border); margin: 12px 0;" />
-        <p style="font-size: 1.25rem; color: var(--primary); margin: 4px 0;"><strong>${lang === "en" ? "Total Price" : "الإجمالي الكلي"}: ${data.total_price}$</strong></p>
-        <p style="margin: 4px 0; color: var(--warning);"><strong>${lang === "en" ? "Deposit Required Next" : "العربون المطلوب في الخطوة التالية"}:</strong> ${data.deposit_amount}$</p>
-        <p style="margin: 4px 0; color: var(--muted);"><strong>${lang === "en" ? "Remaining on Arrival" : "المتبقي عند الوصول"}:</strong> ${data.remaining_amount}$</p>
-      `;
-      modal.classList.add("open");
-    } catch (e) {
-      errorBox.textContent = "تعذر الاتصال بالخادم. حاول مجدداً.";
-      errorBox.style.display = "block";
-    }
-  });
-
-  document.getElementById("cancelModalBtn").addEventListener("click", () => modal.classList.remove("open"));
-  document.getElementById("confirmSubmitBtn").addEventListener("click", () => document.getElementById("bookingForm").submit());
-
-  renderWeekdays();
-  renderCalendar();
-  updateSelectedBadges();
-</script>
-{% endblock %}
+      empty
