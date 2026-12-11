@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import date
 
 import libsql_client
+from flask import g, has_request_context
 
 from pricing import (
     DEFAULT_PRICING_SETTINGS,
@@ -69,12 +70,29 @@ class _TursoConn:
         pass
 
     def close(self):
-        self._client.close()
+        try:
+            self._client.close()
+        except Exception:
+            pass
+
+
+def close_request_db(exc=None):
+    conn = g.pop("_turso_conn", None) if has_request_context() else None
+    if conn is not None:
+        conn.close()
 
 
 @contextmanager
 def get_connection(db_path: str = DEFAULT_DB_PATH):
     if TURSO_DATABASE_URL and TURSO_AUTH_TOKEN:
+        if has_request_context():
+            conn = getattr(g, "_turso_conn", None)
+            if conn is None:
+                conn = _TursoConn(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
+                g._turso_conn = conn
+            yield conn
+            return
+
         conn = _TursoConn(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
         try:
             yield conn
@@ -93,6 +111,8 @@ def get_connection(db_path: str = DEFAULT_DB_PATH):
         raise
     finally:
         conn.close()
+
+
 def init_db(db_path: str = DEFAULT_DB_PATH) -> None:
     with get_connection(db_path) as conn:
         conn.executescript(
@@ -103,6 +123,8 @@ def init_db(db_path: str = DEFAULT_DB_PATH) -> None:
                 customer_name TEXT NOT NULL,
                 phone TEXT NOT NULL,
                 shift TEXT NOT NULL DEFAULT 'morning',
+                custom_start_time TEXT NOT NULL DEFAULT '09:00',
+                custom_end_time TEXT NOT NULL DEFAULT '21:00',
                 event_type TEXT NOT NULL,
                 guests INTEGER NOT NULL CHECK (guests >= 1),
                 deposit_amount INTEGER NOT NULL DEFAULT 10,
@@ -161,15 +183,6 @@ def init_db(db_path: str = DEFAULT_DB_PATH) -> None:
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
 
-            CREATE TABLE IF NOT EXISTS reviews (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                customer_name TEXT NOT NULL,
-                rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
-                comment TEXT NOT NULL,
-                approved INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL DEFAULT (datetime('now'))
-            );
-
             CREATE TABLE IF NOT EXISTS waitlist (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 customer_name TEXT NOT NULL,
@@ -178,6 +191,12 @@ def init_db(db_path: str = DEFAULT_DB_PATH) -> None:
                 shift TEXT NOT NULL DEFAULT 'full',
                 notes TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS uploaded_files (
+                filename TEXT PRIMARY KEY,
+                mime TEXT NOT NULL,
+                data_b64 TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS settings (
@@ -197,16 +216,16 @@ def init_db(db_path: str = DEFAULT_DB_PATH) -> None:
         }
         if "deposit_amount" not in existing_cols:
             conn.execute("ALTER TABLE bookings ADD COLUMN deposit_amount INTEGER NOT NULL DEFAULT 10")
+        if "custom_start_time" not in existing_cols:
+            conn.execute("ALTER TABLE bookings ADD COLUMN custom_start_time TEXT NOT NULL DEFAULT '09:00'")
+        if "custom_end_time" not in existing_cols:
+            conn.execute("ALTER TABLE bookings ADD COLUMN custom_end_time TEXT NOT NULL DEFAULT '21:00'")
 
         for k, v in {**DEFAULT_PRICING_SETTINGS, **DEFAULT_SITE_SETTINGS}.items():
             conn.execute(
                 "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
                 (k, str(v)),
             )
-        conn.execute(
-            "UPDATE settings SET value = '' WHERE key = 'maps_embed_url' AND value = ?",
-            ("https://maps.google.com/maps?q=The+Golden+Farm+Amman+Jordan&output=embed",),
-        )
 
 
 def record_visit(ip: str, user_agent: str, db_path: str = DEFAULT_DB_PATH) -> None:
@@ -232,24 +251,28 @@ def get_visit_stats(db_path: str = DEFAULT_DB_PATH) -> dict:
     }
 
 
-def get_pricing_settings(db_path: str = DEFAULT_DB_PATH) -> dict:
+def get_all_settings(db_path: str = DEFAULT_DB_PATH) -> tuple[dict, dict]:
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT key, value FROM settings").fetchall()
-    result = dict(DEFAULT_PRICING_SETTINGS)
+    pricing = dict(DEFAULT_PRICING_SETTINGS)
+    site = dict(DEFAULT_SITE_SETTINGS)
     for row in rows:
-        if row["key"] in result:
-            result[row["key"]] = int(row["value"])
-    return result
+        k, v = row["key"], row["value"]
+        if k in pricing:
+            pricing[k] = int(v)
+        if k in site:
+            site[k] = v
+    return site, pricing
+
+
+def get_pricing_settings(db_path: str = DEFAULT_DB_PATH) -> dict:
+    _, pricing = get_all_settings(db_path)
+    return pricing
 
 
 def get_site_settings(db_path: str = DEFAULT_DB_PATH) -> dict:
-    with get_connection(db_path) as conn:
-        rows = conn.execute("SELECT key, value FROM settings").fetchall()
-    result = dict(DEFAULT_SITE_SETTINGS)
-    for row in rows:
-        if row["key"] in result:
-            result[row["key"]] = row["value"]
-    return result
+    site, _ = get_all_settings(db_path)
+    return site
 
 
 def update_settings(new_values: dict, db_path: str = DEFAULT_DB_PATH) -> None:
@@ -373,34 +396,6 @@ def delete_blocked_date(block_id: int, db_path: str = DEFAULT_DB_PATH) -> None:
         conn.execute("DELETE FROM blocked_dates WHERE id = ?", (block_id,))
 
 
-def add_review(customer_name: str, rating: int, comment: str, db_path: str = DEFAULT_DB_PATH) -> None:
-    with get_connection(db_path) as conn:
-        conn.execute(
-            "INSERT INTO reviews (customer_name, rating, comment, approved) VALUES (?, ?, ?, 0)",
-            (customer_name.strip()[:60], max(1, min(5, int(rating))), comment.strip()[:300]),
-        )
-
-
-def list_reviews(approved_only: bool = True, db_path: str = DEFAULT_DB_PATH) -> list[dict]:
-    query = "SELECT * FROM reviews"
-    if approved_only:
-        query += " WHERE approved = 1"
-    query += " ORDER BY created_at DESC, id DESC"
-    with get_connection(db_path) as conn:
-        rows = conn.execute(query).fetchall()
-    return [dict(r) for r in rows]
-
-
-def approve_review(review_id: int, db_path: str = DEFAULT_DB_PATH) -> None:
-    with get_connection(db_path) as conn:
-        conn.execute("UPDATE reviews SET approved = 1 WHERE id = ?", (review_id,))
-
-
-def delete_review(review_id: int, db_path: str = DEFAULT_DB_PATH) -> None:
-    with get_connection(db_path) as conn:
-        conn.execute("DELETE FROM reviews WHERE id = ?", (review_id,))
-
-
 def has_pending_booking_for_phone(phone: str, db_path: str = DEFAULT_DB_PATH) -> bool:
     clean = phone.strip().replace(" ", "").replace("-", "")
     with get_connection(db_path) as conn:
@@ -422,6 +417,8 @@ def create_booking(
     event_type: str,
     guests: int,
     pricing: dict,
+    custom_start_time: str = "09:00",
+    custom_end_time: str = "21:00",
     receipt_file: str | None = None,
     notes: str = "",
     db_path: str = DEFAULT_DB_PATH,
@@ -454,16 +451,18 @@ def create_booking(
         cursor = conn.execute(
             """
             INSERT INTO bookings (
-                booking_code, customer_name, phone, shift, event_type, guests,
-                deposit_amount, receipt_file, notes, status, total_price
+                booking_code, customer_name, phone, shift, custom_start_time, custom_end_time,
+                event_type, guests, deposit_amount, receipt_file, notes, status, total_price
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
             """,
             (
                 booking_code,
                 customer_name,
                 phone,
                 shift,
+                custom_start_time,
+                custom_end_time,
                 event_type,
                 guests,
                 pricing["deposit_amount"],
@@ -489,6 +488,8 @@ def create_booking(
             "phone": phone,
             "shift": shift,
             "shift_label": pricing["shift_label"],
+            "custom_start_time": custom_start_time,
+            "custom_end_time": custom_end_time,
             "event_type": event_type,
             "guests": guests,
             "deposit_amount": pricing["deposit_amount"],
@@ -501,14 +502,32 @@ def create_booking(
         }
 
 
-def _hydrate_booking(conn, row) -> dict:
-    dates_rows = conn.execute(
-        "SELECT DISTINCT booking_date FROM booked_dates WHERE booking_id = ? ORDER BY booking_date",
-        (row["id"],),
-    ).fetchall()
+def get_booking_by_code(booking_code: str, db_path: str = DEFAULT_DB_PATH) -> dict | None:
+    code = (booking_code or "").strip().upper()
+    if not code:
+        return None
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT * FROM bookings WHERE UPPER(booking_code) = ?", (code,)).fetchone()
+        if not row:
+            return None
+        dates_rows = conn.execute(
+            "SELECT DISTINCT booking_date FROM booked_dates WHERE booking_id = ? ORDER BY booking_date",
+            (row["id"],),
+        ).fetchall()
     item = dict(row)
-    item["dates"] = [{"booking_date": d["booking_date"]} for d in dates_rows]
+    item["dates"] = [{"booking_date": d["booking_date"], "date": d["booking_date"]} for d in dates_rows]
+    item["remaining_amount"] = max(0, item["total_price"] - item.get("deposit_amount", 10))
     return item
+
+
+def attach_booking_receipt(booking_code: str, receipt_filename: str, db_path: str = DEFAULT_DB_PATH) -> bool:
+    code = (booking_code or "").strip().upper()
+    with get_connection(db_path) as conn:
+        cur = conn.execute(
+            "UPDATE bookings SET receipt_file = ? WHERE UPPER(booking_code) = ?",
+            (receipt_filename, code),
+        )
+        return cur.rowcount > 0
 
 
 def find_bookings(query: str, db_path: str = DEFAULT_DB_PATH) -> list[dict]:
@@ -527,7 +546,25 @@ def find_bookings(query: str, db_path: str = DEFAULT_DB_PATH) -> list[dict]:
             """,
             (q_upper, q_phone),
         ).fetchall()
-        return [_hydrate_booking(conn, row) for row in rows]
+        if not rows:
+            return []
+        ids = [r["id"] for r in rows]
+        placeholders = ",".join("?" for _ in ids)
+        d_rows = conn.execute(
+            f"SELECT DISTINCT booking_id, booking_date FROM booked_dates WHERE booking_id IN ({placeholders}) ORDER BY booking_date",
+            ids,
+        ).fetchall()
+
+    dates_map: dict[int, list[dict]] = defaultdict(list)
+    for d in d_rows:
+        dates_map[d["booking_id"]].append({"booking_date": d["booking_date"]})
+
+    results = []
+    for row in rows:
+        item = dict(row)
+        item["dates"] = dates_map[row["id"]]
+        results.append(item)
+    return results
 
 
 def get_all_bookings_with_stats(db_path: str = DEFAULT_DB_PATH) -> tuple[list[dict], dict]:
@@ -535,8 +572,20 @@ def get_all_bookings_with_stats(db_path: str = DEFAULT_DB_PATH) -> tuple[list[di
         rows = conn.execute(
             "SELECT * FROM bookings ORDER BY created_at DESC, id DESC"
         ).fetchall()
-        bookings = [_hydrate_booking(conn, row) for row in rows]
+        d_rows = conn.execute(
+            "SELECT DISTINCT booking_id, booking_date FROM booked_dates ORDER BY booking_date"
+        ).fetchall()
         total_expenses = conn.execute("SELECT COALESCE(SUM(amount), 0) FROM expenses").fetchone()[0]
+
+    dates_map: dict[int, list[dict]] = defaultdict(list)
+    for d in d_rows:
+        dates_map[d["booking_id"]].append({"booking_date": d["booking_date"]})
+
+    bookings = []
+    for row in rows:
+        item = dict(row)
+        item["dates"] = dates_map[row["id"]]
+        bookings.append(item)
 
     active_bookings = [b for b in bookings if b["status"] != "cancelled"]
     total_revenue = sum(b["total_price"] for b in active_bookings)
@@ -599,17 +648,15 @@ def list_waitlist_entries(db_path: str = DEFAULT_DB_PATH) -> list[dict]:
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM waitlist ORDER BY desired_date ASC, id DESC").fetchall()
     return [dict(r) for r in rows]
+
+
+def delete_waitlist_entry(entry_id: int, db_path: str = DEFAULT_DB_PATH) -> None:
+    with get_connection(db_path) as conn:
+        conn.execute("DELETE FROM waitlist WHERE id = ?", (entry_id,))
+
+
 def save_uploaded_blob(filename: str, data_b64: str, mime: str, db_path: str = DEFAULT_DB_PATH) -> None:
     with get_connection(db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS uploaded_files (
-                filename TEXT PRIMARY KEY,
-                mime TEXT NOT NULL,
-                data_b64 TEXT NOT NULL
-            )
-            """
-        )
         conn.execute(
             "INSERT OR REPLACE INTO uploaded_files (filename, mime, data_b64) VALUES (?, ?, ?)",
             (filename, mime, data_b64),
@@ -618,21 +665,8 @@ def save_uploaded_blob(filename: str, data_b64: str, mime: str, db_path: str = D
 
 def get_uploaded_blob(filename: str, db_path: str = DEFAULT_DB_PATH):
     with get_connection(db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS uploaded_files (
-                filename TEXT PRIMARY KEY,
-                mime TEXT NOT NULL,
-                data_b64 TEXT NOT NULL
-            )
-            """
-        )
         row = conn.execute(
             "SELECT mime, data_b64 FROM uploaded_files WHERE filename = ?",
             (filename,),
         ).fetchone()
         return (row["mime"], row["data_b64"]) if row else None
-
-def delete_waitlist_entry(entry_id: int, db_path: str = DEFAULT_DB_PATH) -> None:
-    with get_connection(db_path) as conn:
-        conn.execute("DELETE FROM waitlist WHERE id = ?", (entry_id,))
