@@ -77,7 +77,7 @@
           <tr>
             <th>الرمز</th>
             <th>العميل</th>
-            <th>الفترة والمناسبة</th>
+            <th>الفترة والوقت والمناسبة</th>
             <th>التواريخ</th>
             <th>الإجمالي والعربون</th>
             <th>الحالة</th>
@@ -97,6 +97,9 @@
               </td>
               <td>
                 <div>{{ shift_labels.get(b.shift, b.shift) }}</div>
+                <div style="font-size: 0.82rem; color: var(--primary); font-weight: 600;">
+                  من {{ b.custom_start_time or '09:00' }} إلى {{ b.custom_end_time or '21:00' }}
+                </div>
                 <div style="font-size: 0.82rem; color: var(--muted);">{{ event_labels.get(b.event_type, b.event_type) }} ({{ b.guests }} ضيف)</div>
               </td>
               <td>
@@ -109,6 +112,8 @@
                 <div style="font-size: 0.78rem; color: #b45309;">عربون: {{ b.deposit_amount }}$</div>
                 {% if b.receipt_file %}
                   <a href="{{ url_for('admin_view_receipt', filename=b.receipt_file) }}" target="_blank" style="font-size: 0.78rem;">عرض الوصل</a>
+                {% else %}
+                  <span style="font-size: 0.75rem; color: var(--muted);">بانتظار الوصل</span>
                 {% endif %}
               </td>
               <td><span class="status-badge status-{{ b.status }}">{{ status_labels.get(b.status, b.status) }}</span></td>
@@ -362,38 +367,8 @@
         </table>
       {% endif %}
     </div>
-
-    <div class="card">
-      <h2>إدارة التقييمات</h2>
-      {% if reviews %}
-        {% for r in reviews %}
-          <div class="summary-box" style="margin-top: 0; margin-bottom: 10px;">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <strong>{{ r.customer_name }} ({{ r.rating }}★)</strong>
-              <span class="badge">{{ 'منشور' if r.approved else 'بانتظار الموافقة' }}</span>
-            </div>
-            <p style="margin: 6px 0; font-size: 0.9rem;">{{ r.comment }}</p>
-            <div style="display: flex; gap: 6px;">
-              {% if not r.approved %}
-                <form method="POST" action="{{ url_for('admin_approve_review', review_id=r.id) }}">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                  <button type="submit" class="btn btn-primary btn-sm">نشر</button>
-                </form>
-              {% endif %}
-              <form method="POST" action="{{ url_for('admin_delete_review', review_id=r.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                <button type="submit" class="btn btn-danger">حذف</button>
-              </form>
-            </div>
-          </div>
-        {% endfor %}
-      {% else %}
-        <p style="color: var(--muted);">لا توجد تقييمات.</p>
-      {% endif %}
-    </div>
   </div>
 </div>
-
 
 <script>
   const searchInput = document.getElementById("adminSearch");
