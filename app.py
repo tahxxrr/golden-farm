@@ -231,8 +231,8 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     def whatsapp_confirm_url(b: dict) -> str:
        phone = "".join(ch for ch in b["phone"] if ch.isdigit())
-           if phone.startswith("07") and len(phone) == 10:
-               phone = "962" + phone[1:]
+       if phone.startswith("07") and len(phone) == 10:
+            phone = "962" + phone[1:]
         dates_str = "، ".join(d["booking_date"] for d in b["dates"])
         text = (
             f"مرحباً {b['customer_name']}،\n"
