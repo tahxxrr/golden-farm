@@ -182,8 +182,8 @@ def _send_admin_email_notification(booking: dict) -> None:
             server.starttls()
             server.login(user, password)
             server.send_message(msg)
-    except Exception:
-        pass
+    except Exception as exc:
+        print("EMAIL_ERROR:", exc, flush=True)
 
 
 def create_app(test_config: dict | None = None) -> Flask:
