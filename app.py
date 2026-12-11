@@ -1,6 +1,9 @@
 import csv
 import hmac
 import io
+import io
+import json
+import os
 import os
 import re
 import secrets
@@ -156,21 +159,14 @@ def _allowed_ext(filename: str, allowed: set[str]) -> bool:
 
 
 def _send_admin_email_notification(booking: dict) -> None:
-    host = os.environ.get("SMTP_HOST")
-    user = os.environ.get("SMTP_USER")
-    password = os.environ.get("SMTP_PASS")
+    api_key = os.environ.get("BREVO_API_KEY")
     admin_email = os.environ.get("ADMIN_EMAIL")
-    if not (host and user and password and admin_email):
+    if not (api_key and admin_email):
         return
     try:
-        port = int(os.environ.get("SMTP_PORT", 587))
-        msg = EmailMessage()
-        msg["Subject"] = f"حجز جديد: {booking['booking_code']} - {booking['customer_name']}"
-        msg["From"] = user
-        msg["To"] = admin_email
         dates_str = ", ".join(d["date"] for d in booking["dates"])
-        msg.set_content(
-            f"تم استلام طلب حجز جديد:\n"
+        body_text = (
+            "تم استلام طلب حجز جديد:\n\n"
             f"الرمز: {booking['booking_code']}\n"
             f"العميل: {booking['customer_name']} ({booking['phone']})\n"
             f"الفترة: {booking['shift_label']}\n"
@@ -178,13 +174,27 @@ def _send_admin_email_notification(booking: dict) -> None:
             f"العربون: {booking['deposit_amount']}$\n"
             f"الإجمالي: {booking['total_price']}$\n"
         )
-        with smtplib.SMTP(host, port, timeout=5) as server:
-            server.starttls()
-            server.login(user, password)
-            server.send_message(msg)
+        payload = json.dumps({
+            "sender": {"name": "The Golden Farm", "email": admin_email},
+            "to": [{"email": admin_email}],
+            "subject": f"حجز جديد: {booking['booking_code']} - {booking['customer_name']}",
+            "textContent": body_text,
+        }).encode("utf-8")
+
+        req = urllib.request.Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=payload,
+            headers={
+                "accept": "application/json",
+                "api-key": api_key,
+                "content-type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            resp.read()
     except Exception as exc:
         print("EMAIL_ERROR:", exc, flush=True)
-
 
 def create_app(test_config: dict | None = None) -> Flask:
     app = Flask(__name__)
