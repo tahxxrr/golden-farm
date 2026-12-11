@@ -234,19 +234,18 @@ def create_app(test_config: dict | None = None) -> Flask:
             abort(403, description="رمز الحماية (CSRF) غير صالح. يرجى تحديث الصفحة والمحاولة مجدداً.")
 
     def whatsapp_confirm_url(b: dict) -> str:
-       phone = "".join(ch for ch in b["phone"] if ch.isdigit())
-       if phone.startswith("07") and len(phone) == 10:
-            phone = "962" + phone[1:]
-       dates_str = "، ".join(d["booking_date"] for d in b["dates"])
-        text = (
-            f"مرحباً {b['customer_name']}،\n"
-            f"تم تأكيد حجزك في The Golden Farm برمز: {b['booking_code']}\n"
-            f"التواريخ: {dates_str}\n"
-            f"الفترة: {SHIFTS.get(b['shift'], b['shift'])}\n"
-            f"الإجمالي: {b['total_price']}$ (تم استلام عربون {b.get('deposit_amount', 10)}$)"
-        )
-        return f"https://wa.me/{phone}?text={quote(text)}"
-
+    phone = "".join(ch for ch in b["phone"] if ch.isdigit())
+    if phone.startswith("07") and len(phone) == 10:
+        phone = "962" + phone[1:]
+    dates_str = "، ".join(d["booking_date"] for d in b["dates"])
+    text = (
+        f"مرحباً {b['customer_name']}،\n"
+        f"تم تأكيد حجزك في The Golden Farm برمز: {b['booking_code']}\n"
+        f"التواريخ: {dates_str}\n"
+        f"الفترة: {SHIFTS.get(b['shift'], b['shift'])}\n"
+        f"الإجمالي: {b['total_price']}$ (تم استلام عربون {b.get('deposit_amount', 10)}$)"
+    )
+    return f"https://wa.me/{phone}?text={quote(text)}"
     app.jinja_env.globals["csrf_token"] = get_csrf_token
     app.jinja_env.globals["event_labels"] = EVENT_LABELS_AR
     app.jinja_env.globals["status_labels"] = STATUS_LABELS_AR
