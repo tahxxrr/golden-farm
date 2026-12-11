@@ -362,4 +362,247 @@
 
     for (let i = 0; i < firstDay; i++) {
       const empty = document.createElement("div");
-      empty
+      empty.className = "cal-day empty";
+      container.appendChild(empty);
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = formatIso(currentYear, currentMonth, d);
+      const cell = document.createElement("div");
+      cell.className = "cal-day";
+      if (iso === todayIso) cell.classList.add("today");
+
+      const isPast = iso < todayIso;
+      const taken = availabilityMap[iso] || [];
+      const available = !isPast && isDateAvailableForShift(iso, activeShift);
+
+      let labelText = lang === "en" ? "Open" : "متاح";
+      if (isPast) {
+        cell.classList.add("past", "disabled");
+        labelText = "—";
+      } else if (!available) {
+        cell.classList.add("booked", "disabled");
+        labelText = lang === "en" ? "Booked" : (taken.length >= 2 ? "محجوز" : (taken.includes("morning") ? "صباحي محجوز" : "مسائي محجوز"));
+      } else if (selectedDates.has(iso)) {
+        cell.classList.add("selected");
+        labelText = lang === "en" ? "Selected" : "محدد";
+      } else if (taken.length === 1) {
+        cell.classList.add("partial");
+        labelText = lang === "en" ? "Half Open" : (taken[0] === "morning" ? "متاح مساءً" : "متاح صباحاً");
+      }
+
+      cell.innerHTML = `<span class="cal-num">${d}</span><span class="cal-price">${labelText}</span>`;
+
+      if (available) {
+        cell.addEventListener("click", () => {
+          if (selectedDates.has(iso)) selectedDates.delete(iso);
+          else selectedDates.add(iso);
+          renderCalendar();
+          updateSelectedBadges();
+        });
+      }
+      container.appendChild(cell);
+    }
+  }
+
+  function updateSelectedBadges() {
+    const sorted = Array.from(selectedDates).sort();
+    document.getElementById("selectedDatesInput").value = sorted.join(",");
+    document.getElementById("daysCount").textContent = sorted.length;
+    const badges = document.getElementById("selectedDatesBadges");
+    if (sorted.length) {
+      badges.innerHTML = sorted.map(d => `<span class="date-chip">${d}</span>`).join("");
+    } else {
+      badges.textContent = {{ t.no_dates_yet | tojson }};
+    }
+  }
+
+  const startTimeSelect = document.getElementById("custom_start_time");
+  const endTimeSelect = document.getElementById("custom_end_time");
+
+  document.querySelectorAll("#shiftPills .pill-option").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#shiftPills .pill-option").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const newShift = btn.dataset.value;
+      document.getElementById("shiftInput").value = newShift;
+      if (newShift === "morning") {
+        startTimeSelect.value = "09:00";
+        endTimeSelect.value = "21:00";
+      } else if (newShift === "evening") {
+        startTimeSelect.value = "21:00";
+        endTimeSelect.value = "09:00";
+      } else {
+        startTimeSelect.value = "10:00";
+        endTimeSelect.value = "10:00";
+      }
+      for (const iso of Array.from(selectedDates)) {
+        if (!isDateAvailableForShift(iso, newShift)) selectedDates.delete(iso);
+      }
+      renderCalendar();
+      updateSelectedBadges();
+    });
+  });
+
+  document.querySelectorAll("#eventPills .pill-option").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#eventPills .pill-option").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("event_type").value = btn.dataset.value;
+    });
+  });
+
+  const guestsInput = document.getElementById("guests");
+  document.getElementById("guestsMinus").addEventListener("click", () => {
+    guestsInput.value = Math.max(1, (parseInt(guestsInput.value || "1", 10) - 1));
+  });
+  document.getElementById("guestsPlus").addEventListener("click", () => {
+    guestsInput.value = Math.min(500, (parseInt(guestsInput.value || "1", 10) + 1));
+  });
+
+  document.getElementById("clearDatesBtn").addEventListener("click", () => {
+    selectedDates.clear();
+    renderCalendar();
+    updateSelectedBadges();
+  });
+
+  document.getElementById("quickWeekendBtn").addEventListener("click", () => {
+    const activeShift = document.getElementById("shiftInput").value;
+    const start = new Date(todayParts[0], todayParts[1] - 1, todayParts[2]);
+    for (let i = 0; i < 60; i++) {
+      const candidate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      if (candidate.getDay() === 5) {
+        const friIso = formatIso(candidate.getFullYear(), candidate.getMonth(), candidate.getDate());
+        const satDate = new Date(candidate.getFullYear(), candidate.getMonth(), candidate.getDate() + 1);
+        const satIso = formatIso(satDate.getFullYear(), satDate.getMonth(), satDate.getDate());
+        if (isDateAvailableForShift(friIso, activeShift) && isDateAvailableForShift(satIso, activeShift)) {
+          selectedDates.clear();
+          selectedDates.add(friIso);
+          selectedDates.add(satIso);
+          currentYear = candidate.getFullYear();
+          currentMonth = candidate.getMonth();
+          renderCalendar();
+          updateSelectedBadges();
+          return;
+        }
+      }
+    }
+  });
+
+  document.getElementById("prevMonthBtn").addEventListener("click", () => {
+    currentMonth--;
+    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+    renderCalendar();
+  });
+  document.getElementById("nextMonthBtn").addEventListener("click", () => {
+    currentMonth++;
+    if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+    renderCalendar();
+  });
+  document.getElementById("todayBtn").addEventListener("click", () => {
+    currentYear = todayParts[0];
+    currentMonth = todayParts[1] - 1;
+    renderCalendar();
+  });
+
+  const galleryItems = Array.from(document.querySelectorAll(".gallery-item[data-src]"));
+  const lbModal = document.getElementById("lightboxModal");
+  const lbImg = document.getElementById("lbImg");
+  const lbCaption = document.getElementById("lbCaption");
+  let lbIndex = 0;
+
+  function showLightbox(idx) {
+    if (!galleryItems.length) return;
+    lbIndex = (idx + galleryItems.length) % galleryItems.length;
+    lbImg.src = galleryItems[lbIndex].dataset.src;
+    lbCaption.textContent = galleryItems[lbIndex].dataset.caption || "";
+    lbModal.classList.add("open");
+  }
+
+  galleryItems.forEach((el, idx) => {
+    el.addEventListener("click", () => showLightbox(idx));
+  });
+  document.getElementById("lbClose")?.addEventListener("click", () => lbModal.classList.remove("open"));
+  document.getElementById("lbPrev")?.addEventListener("click", () => showLightbox(lbIndex - 1));
+  document.getElementById("lbNext")?.addEventListener("click", () => showLightbox(lbIndex + 1));
+  lbModal?.addEventListener("click", (e) => {
+    if (e.target === lbModal) lbModal.classList.remove("open");
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!lbModal.classList.contains("open")) return;
+    if (e.key === "Escape") lbModal.classList.remove("open");
+    if (e.key === "ArrowLeft") showLightbox(lbIndex - 1);
+    if (e.key === "ArrowRight") showLightbox(lbIndex + 1);
+  });
+
+  const modal = document.getElementById("confirmModal");
+  const errorBox = document.getElementById("previewError");
+
+  document.getElementById("previewBtn").addEventListener("click", async () => {
+    errorBox.style.display = "none";
+    const form = document.getElementById("bookingForm");
+    if (!form.reportValidity()) return;
+
+    const sorted = Array.from(selectedDates).sort();
+    if (sorted.length === 0) {
+      errorBox.textContent = lang === "en" ? "Please select at least one date." : "يرجى اختيار تاريخ واحد على الأقل من التقويم.";
+      errorBox.style.display = "block";
+      return;
+    }
+
+    const payload = {
+      csrf_token: document.getElementById("csrfToken").value,
+      website_url: document.getElementById("website_url").value,
+      customer_name: document.getElementById("customer_name").value.trim(),
+      phone: document.getElementById("phone").value.trim(),
+      selected_dates: sorted.join(","),
+      shift: document.getElementById("shiftInput").value,
+      custom_start_time: startTimeSelect.value,
+      custom_end_time: endTimeSelect.value,
+      event_type: document.getElementById("event_type").value,
+      guests: document.getElementById("guests").value,
+      terms_accepted: document.getElementById("terms_accepted").checked,
+      notes: document.getElementById("notes").value.trim(),
+    };
+
+    try {
+      const res = await fetch("{{ url_for('api_preview_price') }}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        errorBox.textContent = (data.errors || ["حدث خطأ في البيانات."]).join(" — ");
+        errorBox.style.display = "block";
+        return;
+      }
+
+      document.getElementById("modalBody").innerHTML = `
+        <p><strong>${lang === "en" ? "Name" : "الاسم"}:</strong> ${payload.customer_name}</p>
+        <p><strong>${lang === "en" ? "Phone" : "الهاتف"}:</strong> ${payload.phone}</p>
+        <p><strong>${lang === "en" ? "Shift" : "الفترة"}:</strong> ${data.shift_label}</p>
+        <p><strong>${lang === "en" ? "Time" : "الوقت"}:</strong> ${lang === "en" ? "From" : "من"} ${data.custom_start_time} ${lang === "en" ? "to" : "إلى"} ${data.custom_end_time}</p>
+        <p><strong>${lang === "en" ? "Dates" : "التواريخ"}:</strong> ${data.dates.join(" ، ")}</p>
+        <p><strong>${lang === "en" ? "Event" : "المناسبة"}:</strong> ${eventLabels[payload.event_type]}</p>
+        <p><strong>${lang === "en" ? "Guests" : "الضيوف"}:</strong> ${payload.guests}</p>
+        <hr style="border: none; border-top: 1px dashed var(--border); margin: 12px 0;">
+        <p style="font-size: 1.25rem; color: var(--primary); margin: 4px 0;"><strong>${lang === "en" ? "Total Price" : "الإجمالي الكلي"}: ${data.total_price}$</strong></p>
+        <p style="margin: 4px 0; color: var(--warning);"><strong>${lang === "en" ? "Deposit Required Next" : "العربون المطلوب في الخطوة التالية"}:</strong> ${data.deposit_amount}$</p>
+        <p style="margin: 4px 0; color: var(--muted);"><strong>${lang === "en" ? "Remaining on Arrival" : "المتبقي عند الوصول"}:</strong> ${data.remaining_amount}$</p>
+      `;
+      modal.classList.add("open");
+    } catch (e) {
+      errorBox.textContent = "تعذر الاتصال بالخادم. حاول مجدداً.";
+      errorBox.style.display = "block";
+    }
+  });
+
+  document.getElementById("cancelModalBtn").addEventListener("click", () => modal.classList.remove("open"));
+  document.getElementById("confirmSubmitBtn").addEventListener("click", () => document.getElementById("bookingForm").submit());
+
+  renderWeekdays();
+  renderCalendar();
+  updateSelectedBadges();
+</script>
+{% endblock %}
