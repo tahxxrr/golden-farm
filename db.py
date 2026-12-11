@@ -599,7 +599,39 @@ def list_waitlist_entries(db_path: str = DEFAULT_DB_PATH) -> list[dict]:
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT * FROM waitlist ORDER BY desired_date ASC, id DESC").fetchall()
     return [dict(r) for r in rows]
+def save_uploaded_blob(filename: str, data_b64: str, mime: str, db_path: str = DEFAULT_DB_PATH) -> None:
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS uploaded_files (
+                filename TEXT PRIMARY KEY,
+                mime TEXT NOT NULL,
+                data_b64 TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO uploaded_files (filename, mime, data_b64) VALUES (?, ?, ?)",
+            (filename, mime, data_b64),
+        )
 
+
+def get_uploaded_blob(filename: str, db_path: str = DEFAULT_DB_PATH):
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS uploaded_files (
+                filename TEXT PRIMARY KEY,
+                mime TEXT NOT NULL,
+                data_b64 TEXT NOT NULL
+            )
+            """
+        )
+        row = conn.execute(
+            "SELECT mime, data_b64 FROM uploaded_files WHERE filename = ?",
+            (filename,),
+        ).fetchone()
+        return (row["mime"], row["data_b64"]) if row else None
 
 def delete_waitlist_entry(entry_id: int, db_path: str = DEFAULT_DB_PATH) -> None:
     with get_connection(db_path) as conn:
