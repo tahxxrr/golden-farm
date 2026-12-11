@@ -1,5 +1,4 @@
 from datetime import date, datetime
-import re
 
 WEEKDAY_AR = {
     6: "الأحد",
@@ -18,9 +17,9 @@ EVENT_LABELS_AR = {
 }
 
 SHIFTS = {
-    "morning": "صباحي (12 ساعة: 9 ص – 9 م)",
-    "evening": "مسائي (12 ساعة: 9 م – 9 ص)",
-    "full": "يوم كامل (24 ساعة)",
+    "morning": "صباحي (12 ساعة - وقت مخصص)",
+    "evening": "مسائي (12 ساعة - وقت مخصص)",
+    "full": "يوم كامل (24 ساعة - وقت مخصص)",
 }
 
 DEFAULT_PRICING_SETTINGS = {
@@ -59,8 +58,8 @@ DEFAULT_SITE_SETTINGS = {
     "specs_capacity_en": "Up to 50 Guests",
     "specs_parking": "مواقف لـ 8 سيارات",
     "specs_parking_en": "8-Car Private Parking",
-    "faq_text": "ما هي أوقات الدخول والخروج؟ | الفترة الصباحية من 9 ص حتى 9 م، والمسائية من 9 م حتى 9 ص، واليوم الكامل 24 ساعة.\nهل يتوفر مبيت في المزرعة؟ | نعم، يتوفر مبيت مريح في الفترة المسائية واليوم الكامل.\nهل العربون مسترد عند الإلغاء؟ | العربون (10$) لتثبيت الموعد وغير مسترد، ويمكن التنسيق لتعديل التاريخ مسبقاً.\nهل يُسمح بالسماعات والدي جي؟ | نعم، ضمن الضوابط المتفق عليها للحفلات والتجمعات.",
-    "faq_text_en": "What are the check-in and check-out times? | Morning is 9 AM – 9 PM, Evening is 9 PM – 9 AM, and Full Day is 24 hours.\nIs overnight stay available? | Yes, overnight stay is included in Evening and Full Day bookings.\nIs the deposit refundable? | The 10$ deposit secures your date and is non-refundable, though rescheduling may be arranged in advance.\nAre speakers/DJ allowed? | Yes, within agreed guidelines for private events and gatherings.",
+    "faq_text": "كيف أختار وقت الدخول والخروج؟ | يمكنك تحديد ساعة الدخول وساعة الخروج التي تناسبك مباشرة من نموذج الحجز.\nهل يتوفر مبيت في المزرعة؟ | نعم، يتوفر مبيت مريح في الفترة المسائية واليوم الكامل.\nهل العربون مسترد عند الإلغاء؟ | العربون (10$) لتثبيت الموعد وغير مسترد، ويمكن التنسيق لتعديل التاريخ مسبقاً.\nهل يُسمح بالسماعات والدي جي؟ | نعم، ضمن الضوابط المتفق عليها للحفلات والتجمعات.",
+    "faq_text_en": "How do I choose check-in and check-out times? | You can pick your preferred check-in and check-out hours directly in the booking form.\nIs overnight stay available? | Yes, overnight stay is included in Evening and Full Day bookings.\nIs the deposit refundable? | The 10$ deposit secures your date and is non-refundable, though rescheduling may be arranged in advance.\nAre speakers/DJ allowed? | Yes, within agreed guidelines for private events and gatherings.",
     "logo_filename": "",
 }
 
@@ -150,6 +149,13 @@ def calculate_price(
     }
 
 
+def _is_valid_time_str(val: str) -> bool:
+    if not val or len(val) != 5 or val[2] != ":":
+        return False
+    hh, mm = val.split(":", 1)
+    return hh.isdigit() and mm.isdigit() and 0 <= int(hh) <= 23 and 0 <= int(mm) <= 59
+
+
 def validate_booking_input(
     customer_name: str,
     phone: str,
@@ -157,6 +163,8 @@ def validate_booking_input(
     shift: str,
     event_type: str,
     raw_guests: str,
+    custom_start_time: str = "09:00",
+    custom_end_time: str = "21:00",
     terms_accepted: bool = True,
     notes: str = "",
     settings: dict | None = None,
@@ -185,6 +193,13 @@ def validate_booking_input(
     shift_clean = (shift or "").strip().lower()
     if shift_clean not in SHIFTS:
         errors.append("يرجى اختيار فترة صالحة (صباحي، مسائي، أو يوم كامل).")
+
+    start_t = (custom_start_time or "").strip()
+    end_t = (custom_end_time or "").strip()
+    if not _is_valid_time_str(start_t) or not _is_valid_time_str(end_t):
+        errors.append("يرجى تحديد وقت الدخول ووقت الخروج بشكل صحيح.")
+    elif start_t == end_t:
+        errors.append("وقت الدخول ووقت الخروج لا يمكن أن يكونا متطابقين.")
 
     parsed_dates: list[date] = []
     seen_dates: set[date] = set()
@@ -239,6 +254,8 @@ def validate_booking_input(
         "phone": phone_clean,
         "dates": sorted(parsed_dates),
         "shift": shift_clean,
+        "custom_start_time": start_t,
+        "custom_end_time": end_t,
         "event_type": event_clean,
         "guests": guests_int,
         "notes": clean_notes,
