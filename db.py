@@ -74,7 +74,7 @@ class _TursoConn:
 
 @contextmanager
 def get_connection(db_path: str = DEFAULT_DB_PATH):
-    if TURSO_DATABASE_URL and TURSO_AUTH_TOKEN and db_path == DEFAULT_DB_PATH:
+    if TURSO_DATABASE_URL and TURSO_AUTH_TOKEN:
         conn = _TursoConn(TURSO_DATABASE_URL, TURSO_AUTH_TOKEN)
         try:
             yield conn
