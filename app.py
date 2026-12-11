@@ -4,18 +4,14 @@ import hmac
 import io
 import json
 import os
-import csv
-import hmac
-import json
 import re
 import secrets
-import urllib.request
-import smtplib
 import time
+import urllib.request
 from collections import defaultdict
 from datetime import date
-from email.message import EmailMessage
 from functools import wraps
+from threading import Thread
 from urllib.parse import quote
 
 from dotenv import load_dotenv
@@ -32,43 +28,41 @@ from flask import (
     session,
     url_for,
 )
+from PIL import Image
 from werkzeug.utils import secure_filename
 
-from threading import Thread
-from PIL import Image
-
 from db import (
-    get_uploaded_blob,
-    save_uploaded_blob,
     add_blocked_date,
     add_expense,
     add_gallery_photo,
-    add_review,
     add_seasonal_rate,
     add_waitlist_entry,
-    approve_review,
+    attach_booking_receipt,
+    close_request_db,
     create_booking,
     delete_blocked_date,
     delete_booking,
     delete_expense,
     delete_gallery_photo,
-    delete_review,
     delete_seasonal_rate,
     delete_waitlist_entry,
     find_bookings,
     get_all_bookings_with_stats,
+    get_all_settings,
     get_availability_map,
+    get_booking_by_code,
     get_pricing_settings,
     get_site_settings,
+    get_uploaded_blob,
     has_pending_booking_for_phone,
     init_db,
     list_blocked_dates,
     list_expenses,
     list_gallery_photos,
-    list_reviews,
     list_seasonal_rates,
     list_waitlist_entries,
     record_visit,
+    save_uploaded_blob,
     update_booking_status,
     update_settings,
 )
@@ -93,7 +87,6 @@ def _extract_embed_from_maps_url(raw: str) -> str:
     val = (raw or "").strip()
     if not val:
         return ""
-    # If user pasted full <iframe src="...">
     m_iframe = re.search(r'src=["\'](https://[^"\']+)["\']', val)
     if m_iframe:
         val = m_iframe.group(1)
@@ -106,6 +99,7 @@ def _extract_embed_from_maps_url(raw: str) -> str:
     if m_at:
         return f"https://maps.google.com/maps?q={m_at.group(1)},{m_at.group(2)}&z=16&output=embed"
     return ""
+
 
 def _is_valid_receipt_file(file_storage, ext):
     try:
@@ -167,38 +161,44 @@ def _send_admin_email_notification(booking: dict) -> None:
     admin_email = os.environ.get("ADMIN_EMAIL")
     if not (api_key and admin_email):
         return
-    try:
-        dates_str = ", ".join(d["date"] for d in booking["dates"])
-        body_text = (
-            "تم استلام طلب حجز جديد:\n\n"
-            f"الرمز: {booking['booking_code']}\n"
-            f"العميل: {booking['customer_name']} ({booking['phone']})\n"
-            f"الفترة: {booking['shift_label']}\n"
-            f"التواريخ: {dates_str}\n"
-            f"العربون: {booking['deposit_amount']}$\n"
-            f"الإجمالي: {booking['total_price']}$\n"
-        )
-        payload = json.dumps({
-            "sender": {"name": "The Golden Farm", "email": admin_email},
-            "to": [{"email": admin_email}],
-            "subject": f"حجز جديد: {booking['booking_code']} - {booking['customer_name']}",
-            "textContent": body_text,
-        }).encode("utf-8")
 
-        req = urllib.request.Request(
-            "https://api.brevo.com/v3/smtp/email",
-            data=payload,
-            headers={
-                "accept": "application/json",
-                "api-key": api_key,
-                "content-type": "application/json",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            resp.read()
-    except Exception as exc:
-        print("EMAIL_ERROR:", exc, flush=True)
+    def _worker():
+        try:
+            dates_str = ", ".join(d["date"] for d in booking["dates"])
+            body_text = (
+                "تم استلام طلب حجز جديد:\n\n"
+                f"الرمز: {booking['booking_code']}\n"
+                f"العميل: {booking['customer_name']} ({booking['phone']})\n"
+                f"الفترة: {booking['shift_label']}\n"
+                f"الوقت: من {booking.get('custom_start_time', '09:00')} إلى {booking.get('custom_end_time', '21:00')}\n"
+                f"التواريخ: {dates_str}\n"
+                f"العربون: {booking['deposit_amount']}$\n"
+                f"الإجمالي: {booking['total_price']}$\n"
+            )
+            payload = json.dumps({
+                "sender": {"name": "The Golden Farm", "email": admin_email},
+                "to": [{"email": admin_email}],
+                "subject": f"حجز جديد: {booking['booking_code']} - {booking['customer_name']}",
+                "textContent": body_text,
+            }).encode("utf-8")
+
+            req = urllib.request.Request(
+                "https://api.brevo.com/v3/smtp/email",
+                data=payload,
+                headers={
+                    "accept": "application/json",
+                    "api-key": api_key,
+                    "content-type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                resp.read()
+        except Exception as exc:
+            print("EMAIL_ERROR:", exc, flush=True)
+
+    Thread(target=_worker, daemon=True).start()
+
 
 def create_app(test_config: dict | None = None) -> Flask:
     app = Flask(__name__)
@@ -218,6 +218,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     os.makedirs(app.config["GALLERY_FOLDER"], exist_ok=True)
     os.makedirs(app.config["LOGO_FOLDER"], exist_ok=True)
     init_db(app.config["DATABASE_PATH"])
+    app.teardown_appcontext(close_request_db)
 
     failed_logins: dict[str, list[float]] = defaultdict(list)
     booking_rate: dict[str, list[float]] = defaultdict(list)
@@ -238,14 +239,17 @@ def create_app(test_config: dict | None = None) -> Flask:
         if phone.startswith("07") and len(phone) == 10:
             phone = "962" + phone[1:]
         dates_str = "، ".join(d["booking_date"] for d in b["dates"])
+        t_start = b.get("custom_start_time", "09:00")
+        t_end = b.get("custom_end_time", "21:00")
         text = (
             f"مرحباً {b['customer_name']}،\n"
             f"تم تأكيد حجزك في The Golden Farm برمز: {b['booking_code']}\n"
             f"التواريخ: {dates_str}\n"
-            f"الفترة: {SHIFTS.get(b['shift'], b['shift'])}\n"
-            f"الإجمالي: {b['total_price']}$ (تم استلام عربون {b.get('deposit_amount', 10)}$)"
+            f"الفترة: {SHIFTS.get(b['shift'], b['shift'])} (من {t_start} إلى {t_end})\n"
+            f"الإجمالي: {b['total_price']}$ (العربون: {b.get('deposit_amount', 10)}$)"
         )
         return f"https://wa.me/{phone}?text={quote(text)}"
+
     app.jinja_env.globals["csrf_token"] = get_csrf_token
     app.jinja_env.globals["event_labels"] = EVENT_LABELS_AR
     app.jinja_env.globals["status_labels"] = STATUS_LABELS_AR
@@ -254,8 +258,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.context_processor
     def inject_globals():
-        s = get_site_settings(app.config["DATABASE_PATH"])
-        p = get_pricing_settings(app.config["DATABASE_PATH"])
+        s, p = get_all_settings(app.config["DATABASE_PATH"])
         lang = session.get("lang", "ar")
         if lang not in TRANSLATIONS:
             lang = "ar"
@@ -328,24 +331,15 @@ def create_app(test_config: dict | None = None) -> Flask:
             request.headers.get("User-Agent", ""),
             app.config["DATABASE_PATH"],
         )
-        a = secrets.randbelow(7) + 2
-        b = secrets.randbelow(7) + 1
-        session["captcha_answer"] = a + b
-        captcha_q = f"{a} + {b}"
-
         availability = get_availability_map(app.config["DATABASE_PATH"], from_date=date.today())
-        reviews = list_reviews(approved_only=True, db_path=app.config["DATABASE_PATH"])
         photos = list_gallery_photos(app.config["DATABASE_PATH"])
-        avg_rating = round(sum(r["rating"] for r in reviews) / len(reviews), 1) if reviews else 0
         return render_template(
             "index.html",
             availability_map=availability,
             today_iso=date.today().isoformat(),
-            reviews=reviews,
-            avg_rating=avg_rating,
             photos=photos,
-            captcha_q=captcha_q,
         )
+
     def _persist_uploaded_file(file_obj, folder: str, filename: str, max_px: int = 1280) -> None:
         file_obj.seek(0)
         raw = file_obj.read()
@@ -411,22 +405,6 @@ def create_app(test_config: dict | None = None) -> Flask:
         flash("Added to waitlist! We will contact you if it opens." if lang == "en" else "تم تسجيلك في قائمة الانتظار بنجاح، وسنتواصل معك فور توفر الموعد.", "success")
         return redirect(url_for("index") + "#waitlist")
 
-    @app.route("/reviews", methods=["POST"])
-    def submit_review():
-        verify_csrf()
-        name = request.form.get("review_name", "").strip()
-        comment = request.form.get("review_comment", "").strip()
-        try:
-            rating = int(request.form.get("review_rating", "5"))
-        except ValueError:
-            rating = 5
-        if len(name) < 2 or len(comment) < 4:
-            flash("يرجى كتابة اسمك وتقييم واضح.", "error")
-        else:
-            add_review(name, rating, comment, app.config["DATABASE_PATH"])
-            flash("شكراً لك! تم استلام تقييمك وسيظهر بعد مراجعة الإدارة.", "success")
-        return redirect(url_for("index") + "#reviews")
-
     @app.route("/api/preview-price", methods=["POST"])
     def api_preview_price():
         data = request.get_json(silent=True) or {}
@@ -434,17 +412,6 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         if (data.get("website_url") or "").strip():
             return jsonify({"ok": False, "errors": ["تم رفض الطلب."]}), 400
-
-        expected_captcha = session.get("captcha_answer")
-        try:
-            user_captcha = int(str(data.get("captcha_answer", "")).strip())
-        except ValueError:
-            user_captcha = None
-        if expected_captcha is None or user_captcha != expected_captcha:
-            return jsonify({"ok": False, "errors": ["إجابة سؤال التحقق غير صحيحة."]}), 400
-
-        if not data.get("has_receipt"):
-            return jsonify({"ok": False, "errors": ["يجب إرفاق صورة وصل العربون (10$) لتأكيد الحجز."]}), 400
 
         raw_dates_str = data.get("selected_dates", "")
         raw_dates = [d for d in raw_dates_str.split(",") if d.strip()]
@@ -458,6 +425,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             shift=data.get("shift", "morning"),
             event_type=data.get("event_type", ""),
             raw_guests=str(data.get("guests", "")),
+            custom_start_time=data.get("custom_start_time", "09:00"),
+            custom_end_time=data.get("custom_end_time", "21:00"),
             terms_accepted=bool(data.get("terms_accepted")),
             notes=data.get("notes", ""),
             settings=settings,
@@ -478,6 +447,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             "deposit_amount": cleaned["pricing"]["deposit_amount"],
             "remaining_amount": cleaned["pricing"]["remaining_amount"],
             "shift_label": cleaned["pricing"]["shift_label"],
+            "custom_start_time": cleaned["custom_start_time"],
+            "custom_end_time": cleaned["custom_end_time"],
             "dates": [d["date"] for d in cleaned["pricing"]["days_breakdown"]],
         })
 
@@ -486,15 +457,6 @@ def create_app(test_config: dict | None = None) -> Flask:
         verify_csrf()
         if request.form.get("website_url", "").strip():
             abort(400)
-
-        expected_captcha = session.get("captcha_answer")
-        try:
-            user_captcha = int(request.form.get("captcha_answer", "").strip())
-        except ValueError:
-            user_captcha = None
-        if expected_captcha is None or user_captcha != expected_captcha:
-            flash("إجابة سؤال التحقق غير صحيحة.", "error")
-            return redirect(url_for("index"))
 
         client_ip = request.remote_addr or "unknown"
         now = time.time()
@@ -515,6 +477,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             shift=request.form.get("shift", "morning"),
             event_type=request.form.get("event_type", ""),
             raw_guests=request.form.get("guests", ""),
+            custom_start_time=request.form.get("custom_start_time", "09:00"),
+            custom_end_time=request.form.get("custom_end_time", "21:00"),
             terms_accepted=(request.form.get("terms_accepted") == "on"),
             notes=request.form.get("notes", ""),
             settings=settings,
@@ -529,20 +493,6 @@ def create_app(test_config: dict | None = None) -> Flask:
             flash("يوجد لديك طلب حجز قيد المراجعة بالفعل بنفس رقم الهاتف.", "error")
             return redirect(url_for("index"))
 
-        file_obj = request.files.get("receipt_file")
-        if not file_obj or not file_obj.filename:
-            flash("لا يمكن تأكيد الحجز بدون إرفاق صورة وصل العربون (10$).", "error")
-            return redirect(url_for("index"))
-        if not _allowed_ext(file_obj.filename, ALLOWED_RECEIPT_EXTS):
-            flash("صيغة ملف الإيصال غير مدعومة (المسموح: PNG, JPG, WEBP, PDF).", "error")
-            return redirect(url_for("index"))
-
-        safe_ext = secure_filename(file_obj.filename).rsplit(".", 1)[-1].lower()
-        if not _is_valid_receipt_file(file_obj, safe_ext):
-            flash("الملف المرفوع تالف أو مزيف، يرجى رفع صورة إيصال حقيقية.", "error")
-            return redirect(url_for("index"))
-        receipt_filename = f"rcpt_{secrets.token_hex(8)}.{safe_ext}"
-        _persist_uploaded_file(file_obj, app.config["UPLOAD_FOLDER"], receipt_filename, max_px=1200)
         try:
             booking = create_booking(
                 customer_name=cleaned["customer_name"],
@@ -551,7 +501,9 @@ def create_app(test_config: dict | None = None) -> Flask:
                 event_type=cleaned["event_type"],
                 guests=cleaned["guests"],
                 pricing=cleaned["pricing"],
-                receipt_file=receipt_filename,
+                custom_start_time=cleaned["custom_start_time"],
+                custom_end_time=cleaned["custom_end_time"],
+                receipt_file=None,
                 notes=cleaned["notes"],
                 db_path=app.config["DATABASE_PATH"],
             )
@@ -560,8 +512,35 @@ def create_app(test_config: dict | None = None) -> Flask:
             return redirect(url_for("index"))
 
         booking_rate[client_ip].append(now)
-        session.pop("captcha_answer", None)
         _send_admin_email_notification(booking)
+        return render_template("booking_confirmed.html", booking=booking)
+
+    @app.route("/booking/<booking_code>/deposit", methods=["POST"])
+    def upload_booking_deposit(booking_code: str):
+        verify_csrf()
+        booking = get_booking_by_code(booking_code, app.config["DATABASE_PATH"])
+        if not booking:
+            abort(404)
+
+        file_obj = request.files.get("receipt_file")
+        if not file_obj or not file_obj.filename:
+            flash("يرجى اختيار صورة وصل العربون أولاً.", "error")
+            return render_template("booking_confirmed.html", booking=booking)
+
+        if not _allowed_ext(file_obj.filename, ALLOWED_RECEIPT_EXTS):
+            flash("صيغة ملف الإيصال غير مدعومة (المسموح: PNG, JPG, WEBP, PDF).", "error")
+            return render_template("booking_confirmed.html", booking=booking)
+
+        safe_ext = secure_filename(file_obj.filename).rsplit(".", 1)[-1].lower()
+        if not _is_valid_receipt_file(file_obj, safe_ext):
+            flash("الملف المرفوع تالف أو غير صالح، يرجى رفع صورة إيصال حقيقية.", "error")
+            return render_template("booking_confirmed.html", booking=booking)
+
+        receipt_filename = f"rcpt_{secrets.token_hex(8)}.{safe_ext}"
+        _persist_uploaded_file(file_obj, app.config["UPLOAD_FOLDER"], receipt_filename, max_px=1200)
+        attach_booking_receipt(booking["booking_code"], receipt_filename, app.config["DATABASE_PATH"])
+        booking["receipt_file"] = receipt_filename
+        flash("تم إرسال وصل العربون بنجاح! سيتم مراجعة حجزك وتأكيده فوراً.", "success")
         return render_template("booking_confirmed.html", booking=booking)
 
     @app.route("/check", methods=["GET", "POST"])
@@ -590,7 +569,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                 ts for ts in failed_logins[client_ip] if now - ts < LOGIN_WINDOW_SECONDS
             ]
             if len(failed_logins[client_ip]) >= MAX_LOGIN_ATTEMPTS:
-                flash("تم تجاوز الحد المسموح لمحاولات الدخول. يرجى الانتظار 10 دقائق.", "error")
+                flash("تم حظر المحاولات مؤقتاً. يرجى المحاولة لاحقاً.", "error")
                 return render_template("admin_login.html"), 429
 
             admin_pass = app.config["ADMIN_PASSWORD"]
@@ -606,8 +585,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                 return redirect(url_for("admin_dashboard"))
 
             failed_logins[client_ip].append(now)
-            remaining = MAX_LOGIN_ATTEMPTS - len(failed_logins[client_ip])
-            flash(f"كلمة المرور غير صحيحة. المحاولات المتبقية: {remaining}", "error")
+            flash("كلمة المرور غير صحيحة.", "error")
             return render_template("admin_login.html"), 401
 
         return render_template("admin_login.html")
@@ -616,10 +594,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     @admin_required
     def admin_dashboard():
         bookings, stats = get_all_bookings_with_stats(app.config["DATABASE_PATH"])
-        pricing_settings = get_pricing_settings(app.config["DATABASE_PATH"])
-        site_settings = get_site_settings(app.config["DATABASE_PATH"])
+        site_settings, pricing_settings = get_all_settings(app.config["DATABASE_PATH"])
         blocked = list_blocked_dates(app.config["DATABASE_PATH"])
-        reviews = list_reviews(approved_only=False, db_path=app.config["DATABASE_PATH"])
         photos = list_gallery_photos(app.config["DATABASE_PATH"])
         seasonal = list_seasonal_rates(app.config["DATABASE_PATH"])
         expenses = list_expenses(app.config["DATABASE_PATH"])
@@ -631,7 +607,6 @@ def create_app(test_config: dict | None = None) -> Flask:
             settings=pricing_settings,
             site_settings=site_settings,
             blocked_dates=blocked,
-            reviews=reviews,
             photos=photos,
             seasonal_rates=seasonal,
             expenses=expenses,
@@ -751,7 +726,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     @admin_required
     def admin_view_receipt(filename: str):
         return _serve_persisted_file(app.config["UPLOAD_FOLDER"], filename)
-        
+
     @app.route("/admin/status/<int:booking_id>", methods=["POST"])
     @admin_required
     def admin_update_status(booking_id: int):
@@ -797,22 +772,6 @@ def create_app(test_config: dict | None = None) -> Flask:
         verify_csrf()
         delete_blocked_date(block_id, app.config["DATABASE_PATH"])
         flash("تم إعادة فتح التاريخ.", "success")
-        return redirect(url_for("admin_dashboard"))
-
-    @app.route("/admin/review/approve/<int:review_id>", methods=["POST"])
-    @admin_required
-    def admin_approve_review(review_id: int):
-        verify_csrf()
-        approve_review(review_id, app.config["DATABASE_PATH"])
-        flash("تم نشر التقييم على الصفحة الرئيسية.", "success")
-        return redirect(url_for("admin_dashboard"))
-
-    @app.route("/admin/review/delete/<int:review_id>", methods=["POST"])
-    @admin_required
-    def admin_delete_review(review_id: int):
-        verify_csrf()
-        delete_review(review_id, app.config["DATABASE_PATH"])
-        flash("تم حذف التقييم.", "success")
         return redirect(url_for("admin_dashboard"))
 
     @app.route("/admin/settings", methods=["POST"])
@@ -887,14 +846,16 @@ def create_app(test_config: dict | None = None) -> Flask:
         output = io.StringIO()
         output.write("\ufeff")
         writer = csv.writer(output)
-        writer.writerow(["الرمز", "الاسم", "الهاتف", "الفترة", "المناسبة", "الضيوف", "العربون", "الإجمالي", "الحالة", "التواريخ", "ملاحظات"])
+        writer.writerow(["الرمز", "الاسم", "الهاتف", "الفترة", "الوقت", "المناسبة", "الضيوف", "العربون", "الإجمالي", "الحالة", "التواريخ", "ملاحظات"])
         for b in bookings:
             dates_str = " | ".join(d["booking_date"] for d in b["dates"])
+            time_range = f"{b.get('custom_start_time', '09:00')} - {b.get('custom_end_time', '21:00')}"
             writer.writerow([
                 b["booking_code"],
                 b["customer_name"],
                 b["phone"],
                 SHIFTS.get(b["shift"], b["shift"]),
+                time_range,
                 EVENT_LABELS_AR.get(b["event_type"], b["event_type"]),
                 b["guests"],
                 b.get("deposit_amount", 10),
